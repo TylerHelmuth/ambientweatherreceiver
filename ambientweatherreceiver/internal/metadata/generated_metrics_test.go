@@ -72,7 +72,10 @@ func TestMetricsBuilder(t *testing.T) {
 			aggMap["ambientweather.lightning.strikes"] = mb.metricAmbientweatherLightningStrikes.config.AggregationStrategy
 			aggMap["ambientweather.pm25"] = mb.metricAmbientweatherPm25.config.AggregationStrategy
 			aggMap["ambientweather.rainfall"] = mb.metricAmbientweatherRainfall.config.AggregationStrategy
+			aggMap["ambientweather.soil.battery.voltage"] = mb.metricAmbientweatherSoilBatteryVoltage.config.AggregationStrategy
+			aggMap["ambientweather.soil.conductivity"] = mb.metricAmbientweatherSoilConductivity.config.AggregationStrategy
 			aggMap["ambientweather.soil.moisture"] = mb.metricAmbientweatherSoilMoisture.config.AggregationStrategy
+			aggMap["ambientweather.soil.temperature"] = mb.metricAmbientweatherSoilTemperature.config.AggregationStrategy
 			aggMap["ambientweather.temperature"] = mb.metricAmbientweatherTemperature.config.AggregationStrategy
 
 			expectedWarnings := 0
@@ -87,12 +90,18 @@ func TestMetricsBuilder(t *testing.T) {
 			mb.RecordAmbientweatherBatteryStatusDataPoint(ts, 1, "sensor-val")
 			if tt.name == "reaggregate_set" {
 				mb.RecordAmbientweatherBatteryStatusDataPoint(ts, 3, "sensor-val-2")
+				// a different timestamp is a different key: must not merge with the above.
+				mb.RecordAmbientweatherBatteryStatusDataPoint(ts+1, 3, "sensor-val-2")
+				assert.Equal(t, 2, mb.metricAmbientweatherBatteryStatus.data.Gauge().DataPoints().Len())
 			}
 			defaultMetricsCount++
 			allMetricsCount++
 			mb.RecordAmbientweatherHumidityDataPoint(ts, 1, "sensor-val")
 			if tt.name == "reaggregate_set" {
 				mb.RecordAmbientweatherHumidityDataPoint(ts, 3, "sensor-val-2")
+				// a different timestamp is a different key: must not merge with the above.
+				mb.RecordAmbientweatherHumidityDataPoint(ts+1, 3, "sensor-val-2")
+				assert.Equal(t, 2, mb.metricAmbientweatherHumidity.data.Gauge().DataPoints().Len())
 			}
 			defaultMetricsCount++
 			allMetricsCount++
@@ -102,12 +111,18 @@ func TestMetricsBuilder(t *testing.T) {
 			mb.RecordAmbientweatherLightningStrikesDataPoint(ts, 1, "lightning.period-val")
 			if tt.name == "reaggregate_set" {
 				mb.RecordAmbientweatherLightningStrikesDataPoint(ts, 3, "lightning.period-val-2")
+				// a different timestamp is a different key: must not merge with the above.
+				mb.RecordAmbientweatherLightningStrikesDataPoint(ts+1, 3, "lightning.period-val-2")
+				assert.Equal(t, 2, mb.metricAmbientweatherLightningStrikes.data.Gauge().DataPoints().Len())
 			}
 			defaultMetricsCount++
 			allMetricsCount++
 			mb.RecordAmbientweatherPm25DataPoint(ts, 1, "sensor-val")
 			if tt.name == "reaggregate_set" {
 				mb.RecordAmbientweatherPm25DataPoint(ts, 3, "sensor-val-2")
+				// a different timestamp is a different key: must not merge with the above.
+				mb.RecordAmbientweatherPm25DataPoint(ts+1, 3, "sensor-val-2")
+				assert.Equal(t, 2, mb.metricAmbientweatherPm25.data.Gauge().DataPoints().Len())
 			}
 			defaultMetricsCount++
 			allMetricsCount++
@@ -123,12 +138,45 @@ func TestMetricsBuilder(t *testing.T) {
 			mb.RecordAmbientweatherRainfallDataPoint(ts, 1, "rainfall.period-val")
 			if tt.name == "reaggregate_set" {
 				mb.RecordAmbientweatherRainfallDataPoint(ts, 3, "rainfall.period-val-2")
+				// a different timestamp is a different key: must not merge with the above.
+				mb.RecordAmbientweatherRainfallDataPoint(ts+1, 3, "rainfall.period-val-2")
+				assert.Equal(t, 2, mb.metricAmbientweatherRainfall.data.Gauge().DataPoints().Len())
+			}
+			defaultMetricsCount++
+			allMetricsCount++
+			mb.RecordAmbientweatherSoilBatteryVoltageDataPoint(ts, 1, "sensor-val")
+			if tt.name == "reaggregate_set" {
+				mb.RecordAmbientweatherSoilBatteryVoltageDataPoint(ts, 3, "sensor-val-2")
+				// a different timestamp is a different key: must not merge with the above.
+				mb.RecordAmbientweatherSoilBatteryVoltageDataPoint(ts+1, 3, "sensor-val-2")
+				assert.Equal(t, 2, mb.metricAmbientweatherSoilBatteryVoltage.data.Gauge().DataPoints().Len())
+			}
+			defaultMetricsCount++
+			allMetricsCount++
+			mb.RecordAmbientweatherSoilConductivityDataPoint(ts, 1, "sensor-val")
+			if tt.name == "reaggregate_set" {
+				mb.RecordAmbientweatherSoilConductivityDataPoint(ts, 3, "sensor-val-2")
+				// a different timestamp is a different key: must not merge with the above.
+				mb.RecordAmbientweatherSoilConductivityDataPoint(ts+1, 3, "sensor-val-2")
+				assert.Equal(t, 2, mb.metricAmbientweatherSoilConductivity.data.Gauge().DataPoints().Len())
 			}
 			defaultMetricsCount++
 			allMetricsCount++
 			mb.RecordAmbientweatherSoilMoistureDataPoint(ts, 1, "sensor-val")
 			if tt.name == "reaggregate_set" {
 				mb.RecordAmbientweatherSoilMoistureDataPoint(ts, 3, "sensor-val-2")
+				// a different timestamp is a different key: must not merge with the above.
+				mb.RecordAmbientweatherSoilMoistureDataPoint(ts+1, 3, "sensor-val-2")
+				assert.Equal(t, 2, mb.metricAmbientweatherSoilMoisture.data.Gauge().DataPoints().Len())
+			}
+			defaultMetricsCount++
+			allMetricsCount++
+			mb.RecordAmbientweatherSoilTemperatureDataPoint(ts, 1, "sensor-val")
+			if tt.name == "reaggregate_set" {
+				mb.RecordAmbientweatherSoilTemperatureDataPoint(ts, 3, "sensor-val-2")
+				// a different timestamp is a different key: must not merge with the above.
+				mb.RecordAmbientweatherSoilTemperatureDataPoint(ts+1, 3, "sensor-val-2")
+				assert.Equal(t, 2, mb.metricAmbientweatherSoilTemperature.data.Gauge().DataPoints().Len())
 			}
 			defaultMetricsCount++
 			allMetricsCount++
@@ -138,6 +186,9 @@ func TestMetricsBuilder(t *testing.T) {
 			mb.RecordAmbientweatherTemperatureDataPoint(ts, 1, "sensor-val")
 			if tt.name == "reaggregate_set" {
 				mb.RecordAmbientweatherTemperatureDataPoint(ts, 3, "sensor-val-2")
+				// a different timestamp is a different key: must not merge with the above.
+				mb.RecordAmbientweatherTemperatureDataPoint(ts+1, 3, "sensor-val-2")
+				assert.Equal(t, 2, mb.metricAmbientweatherTemperature.data.Gauge().DataPoints().Len())
 			}
 			defaultMetricsCount++
 			allMetricsCount++
@@ -164,7 +215,10 @@ func TestMetricsBuilder(t *testing.T) {
 				assert.Empty(t, mb.metricAmbientweatherLightningStrikes.aggDataPoints)
 				assert.Empty(t, mb.metricAmbientweatherPm25.aggDataPoints)
 				assert.Empty(t, mb.metricAmbientweatherRainfall.aggDataPoints)
+				assert.Empty(t, mb.metricAmbientweatherSoilBatteryVoltage.aggDataPoints)
+				assert.Empty(t, mb.metricAmbientweatherSoilConductivity.aggDataPoints)
 				assert.Empty(t, mb.metricAmbientweatherSoilMoisture.aggDataPoints)
+				assert.Empty(t, mb.metricAmbientweatherSoilTemperature.aggDataPoints)
 				assert.Empty(t, mb.metricAmbientweatherTemperature.aggDataPoints)
 			}
 
@@ -213,7 +267,9 @@ func TestMetricsBuilder(t *testing.T) {
 						assert.False(t, validatedMetrics["ambientweather.battery.status"], "Found a duplicate in the metrics slice: ambientweather.battery.status")
 						validatedMetrics["ambientweather.battery.status"] = true
 						assert.Equal(t, pmetric.MetricTypeGauge, mi.Type())
-						assert.Equal(t, 1, mi.Gauge().DataPoints().Len())
+						// 2 points: the merged one above, plus one with a different timestamp that must not have merged with it.
+						assert.Equal(t, 2, mi.Gauge().DataPoints().Len())
+						assert.Equal(t, ts+1, mi.Gauge().DataPoints().At(1).Timestamp())
 						assert.Equal(t, "Battery status reported by a sensor: 1 = OK, 0 = low.", mi.Description())
 						assert.Equal(t, "1", mi.Unit())
 						dp := mi.Gauge().DataPoints().At(0)
@@ -253,7 +309,9 @@ func TestMetricsBuilder(t *testing.T) {
 						assert.False(t, validatedMetrics["ambientweather.humidity"], "Found a duplicate in the metrics slice: ambientweather.humidity")
 						validatedMetrics["ambientweather.humidity"] = true
 						assert.Equal(t, pmetric.MetricTypeGauge, mi.Type())
-						assert.Equal(t, 1, mi.Gauge().DataPoints().Len())
+						// 2 points: the merged one above, plus one with a different timestamp that must not have merged with it.
+						assert.Equal(t, 2, mi.Gauge().DataPoints().Len())
+						assert.Equal(t, ts+1, mi.Gauge().DataPoints().At(1).Timestamp())
 						assert.Equal(t, "Relative humidity.", mi.Description())
 						assert.Equal(t, "%", mi.Unit())
 						dp := mi.Gauge().DataPoints().At(0)
@@ -305,7 +363,9 @@ func TestMetricsBuilder(t *testing.T) {
 						assert.False(t, validatedMetrics["ambientweather.lightning.strikes"], "Found a duplicate in the metrics slice: ambientweather.lightning.strikes")
 						validatedMetrics["ambientweather.lightning.strikes"] = true
 						assert.Equal(t, pmetric.MetricTypeGauge, mi.Type())
-						assert.Equal(t, 1, mi.Gauge().DataPoints().Len())
+						// 2 points: the merged one above, plus one with a different timestamp that must not have merged with it.
+						assert.Equal(t, 2, mi.Gauge().DataPoints().Len())
+						assert.Equal(t, ts+1, mi.Gauge().DataPoints().At(1).Timestamp())
 						assert.Equal(t, "Lightning strikes counted by the device over the reported period.", mi.Description())
 						assert.Equal(t, "{strike}", mi.Unit())
 						dp := mi.Gauge().DataPoints().At(0)
@@ -345,7 +405,9 @@ func TestMetricsBuilder(t *testing.T) {
 						assert.False(t, validatedMetrics["ambientweather.pm25"], "Found a duplicate in the metrics slice: ambientweather.pm25")
 						validatedMetrics["ambientweather.pm25"] = true
 						assert.Equal(t, pmetric.MetricTypeGauge, mi.Type())
-						assert.Equal(t, 1, mi.Gauge().DataPoints().Len())
+						// 2 points: the merged one above, plus one with a different timestamp that must not have merged with it.
+						assert.Equal(t, 2, mi.Gauge().DataPoints().Len())
+						assert.Equal(t, ts+1, mi.Gauge().DataPoints().At(1).Timestamp())
 						assert.Equal(t, "PM2.5 particulate-matter mass concentration.", mi.Description())
 						assert.Equal(t, "ug/m3", mi.Unit())
 						dp := mi.Gauge().DataPoints().At(0)
@@ -421,7 +483,9 @@ func TestMetricsBuilder(t *testing.T) {
 						assert.False(t, validatedMetrics["ambientweather.rainfall"], "Found a duplicate in the metrics slice: ambientweather.rainfall")
 						validatedMetrics["ambientweather.rainfall"] = true
 						assert.Equal(t, pmetric.MetricTypeGauge, mi.Type())
-						assert.Equal(t, 1, mi.Gauge().DataPoints().Len())
+						// 2 points: the merged one above, plus one with a different timestamp that must not have merged with it.
+						assert.Equal(t, 2, mi.Gauge().DataPoints().Len())
+						assert.Equal(t, ts+1, mi.Gauge().DataPoints().At(1).Timestamp())
 						assert.Equal(t, "Accumulated rainfall over the reported period.", mi.Description())
 						assert.Equal(t, "mm", mi.Unit())
 						dp := mi.Gauge().DataPoints().At(0)
@@ -439,6 +503,90 @@ func TestMetricsBuilder(t *testing.T) {
 							assert.InDelta(t, float64(3), dp.DoubleValue(), 0.01)
 						}
 						_, ok := dp.Attributes().Get("rainfall.period")
+						assert.False(t, ok)
+					}
+				case "ambientweather.soil.battery.voltage":
+					if tt.name != "reaggregate_set" {
+						assert.False(t, validatedMetrics["ambientweather.soil.battery.voltage"], "Found a duplicate in the metrics slice: ambientweather.soil.battery.voltage")
+						validatedMetrics["ambientweather.soil.battery.voltage"] = true
+						assert.Equal(t, pmetric.MetricTypeGauge, mi.Type())
+						assert.Equal(t, 1, mi.Gauge().DataPoints().Len())
+						assert.Equal(t, "Battery voltage reported by an Ecowitt WH51 or WH52 soil sensor.", mi.Description())
+						assert.Equal(t, "V", mi.Unit())
+						dp := mi.Gauge().DataPoints().At(0)
+						assert.Equal(t, start, dp.StartTimestamp())
+						assert.Equal(t, ts, dp.Timestamp())
+						assert.Equal(t, pmetric.NumberDataPointValueTypeDouble, dp.ValueType())
+						assert.InDelta(t, float64(1), dp.DoubleValue(), 0.01)
+						sensorAttrVal, ok := dp.Attributes().Get("sensor")
+						assert.True(t, ok)
+						assert.Equal(t, "sensor-val", sensorAttrVal.Str())
+					} else {
+						assert.False(t, validatedMetrics["ambientweather.soil.battery.voltage"], "Found a duplicate in the metrics slice: ambientweather.soil.battery.voltage")
+						validatedMetrics["ambientweather.soil.battery.voltage"] = true
+						assert.Equal(t, pmetric.MetricTypeGauge, mi.Type())
+						// 2 points: the merged one above, plus one with a different timestamp that must not have merged with it.
+						assert.Equal(t, 2, mi.Gauge().DataPoints().Len())
+						assert.Equal(t, ts+1, mi.Gauge().DataPoints().At(1).Timestamp())
+						assert.Equal(t, "Battery voltage reported by an Ecowitt WH51 or WH52 soil sensor.", mi.Description())
+						assert.Equal(t, "V", mi.Unit())
+						dp := mi.Gauge().DataPoints().At(0)
+						assert.Equal(t, start, dp.StartTimestamp())
+						assert.Equal(t, ts, dp.Timestamp())
+						assert.Equal(t, pmetric.NumberDataPointValueTypeDouble, dp.ValueType())
+						switch aggMap["ambientweather.soil.battery.voltage"] {
+						case "sum":
+							assert.InDelta(t, float64(4), dp.DoubleValue(), 0.01)
+						case "avg":
+							assert.InDelta(t, float64(2), dp.DoubleValue(), 0.01)
+						case "min":
+							assert.InDelta(t, float64(1), dp.DoubleValue(), 0.01)
+						case "max":
+							assert.InDelta(t, float64(3), dp.DoubleValue(), 0.01)
+						}
+						_, ok := dp.Attributes().Get("sensor")
+						assert.False(t, ok)
+					}
+				case "ambientweather.soil.conductivity":
+					if tt.name != "reaggregate_set" {
+						assert.False(t, validatedMetrics["ambientweather.soil.conductivity"], "Found a duplicate in the metrics slice: ambientweather.soil.conductivity")
+						validatedMetrics["ambientweather.soil.conductivity"] = true
+						assert.Equal(t, pmetric.MetricTypeGauge, mi.Type())
+						assert.Equal(t, 1, mi.Gauge().DataPoints().Len())
+						assert.Equal(t, "Soil electrical conductivity (EC), reported by an Ecowitt WH52 soil sensor.", mi.Description())
+						assert.Equal(t, "uS/cm", mi.Unit())
+						dp := mi.Gauge().DataPoints().At(0)
+						assert.Equal(t, start, dp.StartTimestamp())
+						assert.Equal(t, ts, dp.Timestamp())
+						assert.Equal(t, pmetric.NumberDataPointValueTypeDouble, dp.ValueType())
+						assert.InDelta(t, float64(1), dp.DoubleValue(), 0.01)
+						sensorAttrVal, ok := dp.Attributes().Get("sensor")
+						assert.True(t, ok)
+						assert.Equal(t, "sensor-val", sensorAttrVal.Str())
+					} else {
+						assert.False(t, validatedMetrics["ambientweather.soil.conductivity"], "Found a duplicate in the metrics slice: ambientweather.soil.conductivity")
+						validatedMetrics["ambientweather.soil.conductivity"] = true
+						assert.Equal(t, pmetric.MetricTypeGauge, mi.Type())
+						// 2 points: the merged one above, plus one with a different timestamp that must not have merged with it.
+						assert.Equal(t, 2, mi.Gauge().DataPoints().Len())
+						assert.Equal(t, ts+1, mi.Gauge().DataPoints().At(1).Timestamp())
+						assert.Equal(t, "Soil electrical conductivity (EC), reported by an Ecowitt WH52 soil sensor.", mi.Description())
+						assert.Equal(t, "uS/cm", mi.Unit())
+						dp := mi.Gauge().DataPoints().At(0)
+						assert.Equal(t, start, dp.StartTimestamp())
+						assert.Equal(t, ts, dp.Timestamp())
+						assert.Equal(t, pmetric.NumberDataPointValueTypeDouble, dp.ValueType())
+						switch aggMap["ambientweather.soil.conductivity"] {
+						case "sum":
+							assert.InDelta(t, float64(4), dp.DoubleValue(), 0.01)
+						case "avg":
+							assert.InDelta(t, float64(2), dp.DoubleValue(), 0.01)
+						case "min":
+							assert.InDelta(t, float64(1), dp.DoubleValue(), 0.01)
+						case "max":
+							assert.InDelta(t, float64(3), dp.DoubleValue(), 0.01)
+						}
+						_, ok := dp.Attributes().Get("sensor")
 						assert.False(t, ok)
 					}
 				case "ambientweather.soil.moisture":
@@ -461,7 +609,9 @@ func TestMetricsBuilder(t *testing.T) {
 						assert.False(t, validatedMetrics["ambientweather.soil.moisture"], "Found a duplicate in the metrics slice: ambientweather.soil.moisture")
 						validatedMetrics["ambientweather.soil.moisture"] = true
 						assert.Equal(t, pmetric.MetricTypeGauge, mi.Type())
-						assert.Equal(t, 1, mi.Gauge().DataPoints().Len())
+						// 2 points: the merged one above, plus one with a different timestamp that must not have merged with it.
+						assert.Equal(t, 2, mi.Gauge().DataPoints().Len())
+						assert.Equal(t, ts+1, mi.Gauge().DataPoints().At(1).Timestamp())
 						assert.Equal(t, "Soil moisture.", mi.Description())
 						assert.Equal(t, "%", mi.Unit())
 						dp := mi.Gauge().DataPoints().At(0)
@@ -469,6 +619,48 @@ func TestMetricsBuilder(t *testing.T) {
 						assert.Equal(t, ts, dp.Timestamp())
 						assert.Equal(t, pmetric.NumberDataPointValueTypeDouble, dp.ValueType())
 						switch aggMap["ambientweather.soil.moisture"] {
+						case "sum":
+							assert.InDelta(t, float64(4), dp.DoubleValue(), 0.01)
+						case "avg":
+							assert.InDelta(t, float64(2), dp.DoubleValue(), 0.01)
+						case "min":
+							assert.InDelta(t, float64(1), dp.DoubleValue(), 0.01)
+						case "max":
+							assert.InDelta(t, float64(3), dp.DoubleValue(), 0.01)
+						}
+						_, ok := dp.Attributes().Get("sensor")
+						assert.False(t, ok)
+					}
+				case "ambientweather.soil.temperature":
+					if tt.name != "reaggregate_set" {
+						assert.False(t, validatedMetrics["ambientweather.soil.temperature"], "Found a duplicate in the metrics slice: ambientweather.soil.temperature")
+						validatedMetrics["ambientweather.soil.temperature"] = true
+						assert.Equal(t, pmetric.MetricTypeGauge, mi.Type())
+						assert.Equal(t, 1, mi.Gauge().DataPoints().Len())
+						assert.Equal(t, "Soil temperature.", mi.Description())
+						assert.Equal(t, "Cel", mi.Unit())
+						dp := mi.Gauge().DataPoints().At(0)
+						assert.Equal(t, start, dp.StartTimestamp())
+						assert.Equal(t, ts, dp.Timestamp())
+						assert.Equal(t, pmetric.NumberDataPointValueTypeDouble, dp.ValueType())
+						assert.InDelta(t, float64(1), dp.DoubleValue(), 0.01)
+						sensorAttrVal, ok := dp.Attributes().Get("sensor")
+						assert.True(t, ok)
+						assert.Equal(t, "sensor-val", sensorAttrVal.Str())
+					} else {
+						assert.False(t, validatedMetrics["ambientweather.soil.temperature"], "Found a duplicate in the metrics slice: ambientweather.soil.temperature")
+						validatedMetrics["ambientweather.soil.temperature"] = true
+						assert.Equal(t, pmetric.MetricTypeGauge, mi.Type())
+						// 2 points: the merged one above, plus one with a different timestamp that must not have merged with it.
+						assert.Equal(t, 2, mi.Gauge().DataPoints().Len())
+						assert.Equal(t, ts+1, mi.Gauge().DataPoints().At(1).Timestamp())
+						assert.Equal(t, "Soil temperature.", mi.Description())
+						assert.Equal(t, "Cel", mi.Unit())
+						dp := mi.Gauge().DataPoints().At(0)
+						assert.Equal(t, start, dp.StartTimestamp())
+						assert.Equal(t, ts, dp.Timestamp())
+						assert.Equal(t, pmetric.NumberDataPointValueTypeDouble, dp.ValueType())
+						switch aggMap["ambientweather.soil.temperature"] {
 						case "sum":
 							assert.InDelta(t, float64(4), dp.DoubleValue(), 0.01)
 						case "avg":
@@ -513,7 +705,9 @@ func TestMetricsBuilder(t *testing.T) {
 						assert.False(t, validatedMetrics["ambientweather.temperature"], "Found a duplicate in the metrics slice: ambientweather.temperature")
 						validatedMetrics["ambientweather.temperature"] = true
 						assert.Equal(t, pmetric.MetricTypeGauge, mi.Type())
-						assert.Equal(t, 1, mi.Gauge().DataPoints().Len())
+						// 2 points: the merged one above, plus one with a different timestamp that must not have merged with it.
+						assert.Equal(t, 2, mi.Gauge().DataPoints().Len())
+						assert.Equal(t, ts+1, mi.Gauge().DataPoints().At(1).Timestamp())
 						assert.Equal(t, "Air temperature reading.", mi.Description())
 						assert.Equal(t, "Cel", mi.Unit())
 						dp := mi.Gauge().DataPoints().At(0)

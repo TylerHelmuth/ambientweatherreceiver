@@ -8,7 +8,8 @@
 The Ambient Weather Receiver hosts an HTTP server that ingests metrics pushed by Ambient Weather Wi-Fi
 consoles configured in "custom server" mode (the WS View / Awnet "Customized" upload screen). Weather
 readings arrive as URL query parameters in the AMBWeather format and are converted into OpenTelemetry
-gauge metrics. Measurements are converted to canonical SI/UCUM units, except for relative-humidity-style
+gauge metrics. Ecowitt gateways (e.g. the GW3000) uploading in the Ecowitt protocol are also accepted,
+including WH51 and WH52 soil sensors. Measurements are converted to canonical SI/UCUM units, except for relative-humidity-style
 percentages which are passed through unchanged.
 
 | Status        |           |
@@ -58,6 +59,29 @@ In the WS View / Awnet app, open the console's **Customized** upload screen and 
 - **Port**: `6255` (must match `endpoint`)
 - **Upload Interval**: as desired (e.g. 60s)
 
+### Ecowitt gateways (GW3000 and similar)
+
+Ecowitt gateways can upload to the same receiver. In the Ecowitt app or the gateway's web UI, open
+**Weather Services → Customized** and set:
+
+- **Customized**: Enable
+- **Protocol Type**: `Ecowitt` (the AMBWeather protocol carries fewer soil channels and no EC)
+- **Server IP / Hostname**, **Path**, **Port**: as above
+- **Upload Interval**: as desired (e.g. 60s)
+
+The gateway POSTs a urlencoded body. It has no `MAC` field, so the `PASSKEY` (a hash of the gateway's
+MAC) becomes `ambientweather.station.mac`. Weather fields that match the AMBWeather names (`tempf`,
+`humidity`, `baromrelin`, rain totals, …) are mapped the same way, and soil sensors are mapped as follows:
+
+| Sensor | Upload fields (`N` = channel 1–16) | Metrics |
+|--------|-------------------------------------|---------|
+| WH52 | `soil_ec_humN`, `soil_ec_tempN` (°F), `soil_ecN` (µS/cm), `soil_ec_battN` (V) | `ambientweather.soil.moisture`, `.soil.temperature`, `.soil.conductivity`, `.soil.battery.voltage` |
+| WH51 | `soilmoistureN`, `soilbattN` (V) | `ambientweather.soil.moisture`, `.soil.battery.voltage` |
+
+A gateway also relays any outdoor array it can hear (for example a WS-2902's) and its own indoor
+sensor. If another receiver already collects that station, either unregister the array on the
+gateway's sensor ID page or drop the duplicate series with a `filter` processor.
+
 ## Notes
 
 - All metrics are gauges representing the latest reading. Rainfall accumulation windows (hourly,
@@ -65,5 +89,6 @@ In the WS View / Awnet app, open the console's **Customized** upload screen and 
   single `ambientweather.rainfall` metric distinguished by the `rainfall.period` attribute.
 - The point timestamp is taken from the console's `dateutc` field when present, falling back to the
   receive time otherwise.
-- Multi-channel add-on sensors are distinguished by the `sensor` attribute (`"1"`..`"10"`); the
-  primary console sensors use `"outdoor"` / `"indoor"`.
+- Multi-channel add-on sensors are distinguished by the `sensor` attribute (`"1"`..`"10"` for
+  temperature/humidity sensors, `"1"`..`"16"` for soil sensors); the primary console sensors use
+  `"outdoor"` / `"indoor"`.

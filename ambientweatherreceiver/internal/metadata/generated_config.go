@@ -329,6 +329,102 @@ func (ms *AmbientweatherRainfallMetricConfig) Validate() error {
 	return nil
 }
 
+// AmbientweatherSoilBatteryVoltageMetricAttributeKey specifies the key of an attribute for the ambientweather.soil.battery.voltage metric.
+type AmbientweatherSoilBatteryVoltageMetricAttributeKey string
+
+const (
+	AmbientweatherSoilBatteryVoltageMetricAttributeKeySensor AmbientweatherSoilBatteryVoltageMetricAttributeKey = "sensor"
+)
+
+// AmbientweatherSoilBatteryVoltageMetricConfig provides config for the ambientweather.soil.battery.voltage metric.
+type AmbientweatherSoilBatteryVoltageMetricConfig struct {
+	Enabled          bool `mapstructure:"enabled"`
+	enabledSetByUser bool
+
+	AggregationStrategy string                                               `mapstructure:"aggregation_strategy"`
+	EnabledAttributes   []AmbientweatherSoilBatteryVoltageMetricAttributeKey `mapstructure:"attributes"`
+}
+
+func (ms *AmbientweatherSoilBatteryVoltageMetricConfig) Unmarshal(parser *confmap.Conf) error {
+	if parser == nil {
+		return nil
+	}
+
+	err := parser.Unmarshal(ms)
+	if err != nil {
+		return err
+	}
+
+	ms.enabledSetByUser = parser.IsSet("enabled")
+	return nil
+}
+
+func (ms *AmbientweatherSoilBatteryVoltageMetricConfig) Validate() error {
+	for _, val := range ms.EnabledAttributes {
+		switch val {
+		case AmbientweatherSoilBatteryVoltageMetricAttributeKeySensor:
+		default:
+			return fmt.Errorf("metric ambientweather.soil.battery.voltage doesn't have an attribute %v, valid attributes: [sensor]", val)
+		}
+	}
+
+	switch ms.AggregationStrategy {
+	case AggregationStrategySum, AggregationStrategyAvg, AggregationStrategyMin, AggregationStrategyMax:
+	default:
+		return fmt.Errorf("invalid aggregation strategy %q, valid strategies: [%s, %s, %s, %s]", ms.AggregationStrategy, AggregationStrategySum, AggregationStrategyAvg, AggregationStrategyMin, AggregationStrategyMax)
+	}
+
+	return nil
+}
+
+// AmbientweatherSoilConductivityMetricAttributeKey specifies the key of an attribute for the ambientweather.soil.conductivity metric.
+type AmbientweatherSoilConductivityMetricAttributeKey string
+
+const (
+	AmbientweatherSoilConductivityMetricAttributeKeySensor AmbientweatherSoilConductivityMetricAttributeKey = "sensor"
+)
+
+// AmbientweatherSoilConductivityMetricConfig provides config for the ambientweather.soil.conductivity metric.
+type AmbientweatherSoilConductivityMetricConfig struct {
+	Enabled          bool `mapstructure:"enabled"`
+	enabledSetByUser bool
+
+	AggregationStrategy string                                             `mapstructure:"aggregation_strategy"`
+	EnabledAttributes   []AmbientweatherSoilConductivityMetricAttributeKey `mapstructure:"attributes"`
+}
+
+func (ms *AmbientweatherSoilConductivityMetricConfig) Unmarshal(parser *confmap.Conf) error {
+	if parser == nil {
+		return nil
+	}
+
+	err := parser.Unmarshal(ms)
+	if err != nil {
+		return err
+	}
+
+	ms.enabledSetByUser = parser.IsSet("enabled")
+	return nil
+}
+
+func (ms *AmbientweatherSoilConductivityMetricConfig) Validate() error {
+	for _, val := range ms.EnabledAttributes {
+		switch val {
+		case AmbientweatherSoilConductivityMetricAttributeKeySensor:
+		default:
+			return fmt.Errorf("metric ambientweather.soil.conductivity doesn't have an attribute %v, valid attributes: [sensor]", val)
+		}
+	}
+
+	switch ms.AggregationStrategy {
+	case AggregationStrategySum, AggregationStrategyAvg, AggregationStrategyMin, AggregationStrategyMax:
+	default:
+		return fmt.Errorf("invalid aggregation strategy %q, valid strategies: [%s, %s, %s, %s]", ms.AggregationStrategy, AggregationStrategySum, AggregationStrategyAvg, AggregationStrategyMin, AggregationStrategyMax)
+	}
+
+	return nil
+}
+
 // AmbientweatherSoilMoistureMetricAttributeKey specifies the key of an attribute for the ambientweather.soil.moisture metric.
 type AmbientweatherSoilMoistureMetricAttributeKey string
 
@@ -365,6 +461,54 @@ func (ms *AmbientweatherSoilMoistureMetricConfig) Validate() error {
 		case AmbientweatherSoilMoistureMetricAttributeKeySensor:
 		default:
 			return fmt.Errorf("metric ambientweather.soil.moisture doesn't have an attribute %v, valid attributes: [sensor]", val)
+		}
+	}
+
+	switch ms.AggregationStrategy {
+	case AggregationStrategySum, AggregationStrategyAvg, AggregationStrategyMin, AggregationStrategyMax:
+	default:
+		return fmt.Errorf("invalid aggregation strategy %q, valid strategies: [%s, %s, %s, %s]", ms.AggregationStrategy, AggregationStrategySum, AggregationStrategyAvg, AggregationStrategyMin, AggregationStrategyMax)
+	}
+
+	return nil
+}
+
+// AmbientweatherSoilTemperatureMetricAttributeKey specifies the key of an attribute for the ambientweather.soil.temperature metric.
+type AmbientweatherSoilTemperatureMetricAttributeKey string
+
+const (
+	AmbientweatherSoilTemperatureMetricAttributeKeySensor AmbientweatherSoilTemperatureMetricAttributeKey = "sensor"
+)
+
+// AmbientweatherSoilTemperatureMetricConfig provides config for the ambientweather.soil.temperature metric.
+type AmbientweatherSoilTemperatureMetricConfig struct {
+	Enabled          bool `mapstructure:"enabled"`
+	enabledSetByUser bool
+
+	AggregationStrategy string                                            `mapstructure:"aggregation_strategy"`
+	EnabledAttributes   []AmbientweatherSoilTemperatureMetricAttributeKey `mapstructure:"attributes"`
+}
+
+func (ms *AmbientweatherSoilTemperatureMetricConfig) Unmarshal(parser *confmap.Conf) error {
+	if parser == nil {
+		return nil
+	}
+
+	err := parser.Unmarshal(ms)
+	if err != nil {
+		return err
+	}
+
+	ms.enabledSetByUser = parser.IsSet("enabled")
+	return nil
+}
+
+func (ms *AmbientweatherSoilTemperatureMetricConfig) Validate() error {
+	for _, val := range ms.EnabledAttributes {
+		switch val {
+		case AmbientweatherSoilTemperatureMetricAttributeKeySensor:
+		default:
+			return fmt.Errorf("metric ambientweather.soil.temperature doesn't have an attribute %v, valid attributes: [sensor]", val)
 		}
 	}
 
@@ -527,22 +671,25 @@ func (ms *AmbientweatherWindSpeedMetricConfig) Unmarshal(parser *confmap.Conf) e
 
 // MetricsConfig provides config for ambientweather metrics.
 type MetricsConfig struct {
-	AmbientweatherBatteryStatus     AmbientweatherBatteryStatusMetricConfig     `mapstructure:"ambientweather.battery.status"`
-	AmbientweatherHumidity          AmbientweatherHumidityMetricConfig          `mapstructure:"ambientweather.humidity"`
-	AmbientweatherLightningDistance AmbientweatherLightningDistanceMetricConfig `mapstructure:"ambientweather.lightning.distance"`
-	AmbientweatherLightningStrikes  AmbientweatherLightningStrikesMetricConfig  `mapstructure:"ambientweather.lightning.strikes"`
-	AmbientweatherPm25              AmbientweatherPm25MetricConfig              `mapstructure:"ambientweather.pm25"`
-	AmbientweatherPressureAbsolute  AmbientweatherPressureAbsoluteMetricConfig  `mapstructure:"ambientweather.pressure.absolute"`
-	AmbientweatherPressureRelative  AmbientweatherPressureRelativeMetricConfig  `mapstructure:"ambientweather.pressure.relative"`
-	AmbientweatherRainRate          AmbientweatherRainRateMetricConfig          `mapstructure:"ambientweather.rain.rate"`
-	AmbientweatherRainfall          AmbientweatherRainfallMetricConfig          `mapstructure:"ambientweather.rainfall"`
-	AmbientweatherSoilMoisture      AmbientweatherSoilMoistureMetricConfig      `mapstructure:"ambientweather.soil.moisture"`
-	AmbientweatherSolarRadiation    AmbientweatherSolarRadiationMetricConfig    `mapstructure:"ambientweather.solar.radiation"`
-	AmbientweatherTemperature       AmbientweatherTemperatureMetricConfig       `mapstructure:"ambientweather.temperature"`
-	AmbientweatherUvIndex           AmbientweatherUvIndexMetricConfig           `mapstructure:"ambientweather.uv.index"`
-	AmbientweatherWindDirection     AmbientweatherWindDirectionMetricConfig     `mapstructure:"ambientweather.wind.direction"`
-	AmbientweatherWindGust          AmbientweatherWindGustMetricConfig          `mapstructure:"ambientweather.wind.gust"`
-	AmbientweatherWindSpeed         AmbientweatherWindSpeedMetricConfig         `mapstructure:"ambientweather.wind.speed"`
+	AmbientweatherBatteryStatus      AmbientweatherBatteryStatusMetricConfig      `mapstructure:"ambientweather.battery.status"`
+	AmbientweatherHumidity           AmbientweatherHumidityMetricConfig           `mapstructure:"ambientweather.humidity"`
+	AmbientweatherLightningDistance  AmbientweatherLightningDistanceMetricConfig  `mapstructure:"ambientweather.lightning.distance"`
+	AmbientweatherLightningStrikes   AmbientweatherLightningStrikesMetricConfig   `mapstructure:"ambientweather.lightning.strikes"`
+	AmbientweatherPm25               AmbientweatherPm25MetricConfig               `mapstructure:"ambientweather.pm25"`
+	AmbientweatherPressureAbsolute   AmbientweatherPressureAbsoluteMetricConfig   `mapstructure:"ambientweather.pressure.absolute"`
+	AmbientweatherPressureRelative   AmbientweatherPressureRelativeMetricConfig   `mapstructure:"ambientweather.pressure.relative"`
+	AmbientweatherRainRate           AmbientweatherRainRateMetricConfig           `mapstructure:"ambientweather.rain.rate"`
+	AmbientweatherRainfall           AmbientweatherRainfallMetricConfig           `mapstructure:"ambientweather.rainfall"`
+	AmbientweatherSoilBatteryVoltage AmbientweatherSoilBatteryVoltageMetricConfig `mapstructure:"ambientweather.soil.battery.voltage"`
+	AmbientweatherSoilConductivity   AmbientweatherSoilConductivityMetricConfig   `mapstructure:"ambientweather.soil.conductivity"`
+	AmbientweatherSoilMoisture       AmbientweatherSoilMoistureMetricConfig       `mapstructure:"ambientweather.soil.moisture"`
+	AmbientweatherSoilTemperature    AmbientweatherSoilTemperatureMetricConfig    `mapstructure:"ambientweather.soil.temperature"`
+	AmbientweatherSolarRadiation     AmbientweatherSolarRadiationMetricConfig     `mapstructure:"ambientweather.solar.radiation"`
+	AmbientweatherTemperature        AmbientweatherTemperatureMetricConfig        `mapstructure:"ambientweather.temperature"`
+	AmbientweatherUvIndex            AmbientweatherUvIndexMetricConfig            `mapstructure:"ambientweather.uv.index"`
+	AmbientweatherWindDirection      AmbientweatherWindDirectionMetricConfig      `mapstructure:"ambientweather.wind.direction"`
+	AmbientweatherWindGust           AmbientweatherWindGustMetricConfig           `mapstructure:"ambientweather.wind.gust"`
+	AmbientweatherWindSpeed          AmbientweatherWindSpeedMetricConfig          `mapstructure:"ambientweather.wind.speed"`
 }
 
 func DefaultMetricsConfig() MetricsConfig {
@@ -584,10 +731,25 @@ func DefaultMetricsConfig() MetricsConfig {
 			AggregationStrategy: AggregationStrategyAvg,
 			EnabledAttributes:   []AmbientweatherRainfallMetricAttributeKey{AmbientweatherRainfallMetricAttributeKeyRainfallPeriod},
 		},
+		AmbientweatherSoilBatteryVoltage: AmbientweatherSoilBatteryVoltageMetricConfig{
+			Enabled:             true,
+			AggregationStrategy: AggregationStrategyAvg,
+			EnabledAttributes:   []AmbientweatherSoilBatteryVoltageMetricAttributeKey{AmbientweatherSoilBatteryVoltageMetricAttributeKeySensor},
+		},
+		AmbientweatherSoilConductivity: AmbientweatherSoilConductivityMetricConfig{
+			Enabled:             true,
+			AggregationStrategy: AggregationStrategyAvg,
+			EnabledAttributes:   []AmbientweatherSoilConductivityMetricAttributeKey{AmbientweatherSoilConductivityMetricAttributeKeySensor},
+		},
 		AmbientweatherSoilMoisture: AmbientweatherSoilMoistureMetricConfig{
 			Enabled:             true,
 			AggregationStrategy: AggregationStrategyAvg,
 			EnabledAttributes:   []AmbientweatherSoilMoistureMetricAttributeKey{AmbientweatherSoilMoistureMetricAttributeKeySensor},
+		},
+		AmbientweatherSoilTemperature: AmbientweatherSoilTemperatureMetricConfig{
+			Enabled:             true,
+			AggregationStrategy: AggregationStrategyAvg,
+			EnabledAttributes:   []AmbientweatherSoilTemperatureMetricAttributeKey{AmbientweatherSoilTemperatureMetricAttributeKeySensor},
 		},
 		AmbientweatherSolarRadiation: AmbientweatherSolarRadiationMetricConfig{
 			Enabled: true,
@@ -670,9 +832,4 @@ func NewDefaultMetricsBuilderConfig() MetricsBuilderConfig {
 		Metrics:            DefaultMetricsConfig(),
 		ResourceAttributes: DefaultResourceAttributesConfig(),
 	}
-}
-
-// Deprecated: Use NewDefaultMetricsBuilderConfig.
-func DefaultMetricsBuilderConfig() MetricsBuilderConfig {
-	return NewDefaultMetricsBuilderConfig()
 }

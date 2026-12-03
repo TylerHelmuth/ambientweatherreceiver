@@ -4,6 +4,9 @@
 # JetBrains IDE files
 /.idea/
 
+# macOS Finder metadata
+.DS_Store
+
 # Local scratch / experimentation
 /local/
 

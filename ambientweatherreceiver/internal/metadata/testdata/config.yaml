@@ -24,7 +24,16 @@ all_set:
     ambientweather.rainfall:
       enabled: true
       attributes: ["rainfall.period"]
+    ambientweather.soil.battery.voltage:
+      enabled: true
+      attributes: ["sensor"]
+    ambientweather.soil.conductivity:
+      enabled: true
+      attributes: ["sensor"]
     ambientweather.soil.moisture:
+      enabled: true
+      attributes: ["sensor"]
+    ambientweather.soil.temperature:
       enabled: true
       attributes: ["sensor"]
     ambientweather.solar.radiation:
@@ -72,7 +81,16 @@ reaggregate_set:
     ambientweather.rainfall:
       enabled: true
       attributes: []
+    ambientweather.soil.battery.voltage:
+      enabled: true
+      attributes: []
+    ambientweather.soil.conductivity:
+      enabled: true
+      attributes: []
     ambientweather.soil.moisture:
+      enabled: true
+      attributes: []
+    ambientweather.soil.temperature:
       enabled: true
       attributes: []
     ambientweather.solar.radiation:
@@ -120,7 +138,16 @@ none_set:
     ambientweather.rainfall:
       enabled: false
       attributes: ["rainfall.period"]
+    ambientweather.soil.battery.voltage:
+      enabled: false
+      attributes: ["sensor"]
+    ambientweather.soil.conductivity:
+      enabled: false
+      attributes: ["sensor"]
     ambientweather.soil.moisture:
+      enabled: false
+      attributes: ["sensor"]
+    ambientweather.soil.temperature:
       enabled: false
       attributes: ["sensor"]
     ambientweather.solar.radiation:

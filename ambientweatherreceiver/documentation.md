@@ -25,7 +25,8 @@ Battery status reported by a sensor: 1 = OK, 0 = low.
 | Name | Description | Values | Requirement Level | Semantic Convention |
 | ---- | ----------- | ------ | ----------------- | ------------------- |
 | sensor | Identifies which sensor produced the reading: "outdoor" or "indoor" for the primary console sensors,
-or the channel number ("1".."10") for an add-on remote sensor.
+or the channel number for an add-on remote sensor ("1".."10" for temperature/humidity sensors,
+"1".."16" for soil sensors).
  | Any Str | Recommended | - |
 
 ### ambientweather.humidity
@@ -41,7 +42,8 @@ Relative humidity.
 | Name | Description | Values | Requirement Level | Semantic Convention |
 | ---- | ----------- | ------ | ----------------- | ------------------- |
 | sensor | Identifies which sensor produced the reading: "outdoor" or "indoor" for the primary console sensors,
-or the channel number ("1".."10") for an add-on remote sensor.
+or the channel number for an add-on remote sensor ("1".."10" for temperature/humidity sensors,
+"1".."16" for soil sensors).
  | Any Str | Recommended | - |
 
 ### ambientweather.lightning.distance
@@ -79,7 +81,8 @@ PM2.5 particulate-matter mass concentration.
 | Name | Description | Values | Requirement Level | Semantic Convention |
 | ---- | ----------- | ------ | ----------------- | ------------------- |
 | sensor | Identifies which sensor produced the reading: "outdoor" or "indoor" for the primary console sensors,
-or the channel number ("1".."10") for an add-on remote sensor.
+or the channel number for an add-on remote sensor ("1".."10" for temperature/humidity sensors,
+"1".."16" for soil sensors).
  | Any Str | Recommended | - |
 
 ### ambientweather.pressure.absolute
@@ -120,6 +123,40 @@ Accumulated rainfall over the reported period.
 | ---- | ----------- | ------ | ----------------- | ------------------- |
 | rainfall.period | The accumulation window that a rainfall reading covers. | Any Str | Recommended | - |
 
+### ambientweather.soil.battery.voltage
+
+Battery voltage reported by an Ecowitt WH51 or WH52 soil sensor.
+
+| Unit | Metric Type | Value Type | Stability |
+| ---- | ----------- | ---------- | --------- |
+| V | Gauge | Double | Development |
+
+#### Attributes
+
+| Name | Description | Values | Requirement Level | Semantic Convention |
+| ---- | ----------- | ------ | ----------------- | ------------------- |
+| sensor | Identifies which sensor produced the reading: "outdoor" or "indoor" for the primary console sensors,
+or the channel number for an add-on remote sensor ("1".."10" for temperature/humidity sensors,
+"1".."16" for soil sensors).
+ | Any Str | Recommended | - |
+
+### ambientweather.soil.conductivity
+
+Soil electrical conductivity (EC), reported by an Ecowitt WH52 soil sensor.
+
+| Unit | Metric Type | Value Type | Stability |
+| ---- | ----------- | ---------- | --------- |
+| uS/cm | Gauge | Double | Development |
+
+#### Attributes
+
+| Name | Description | Values | Requirement Level | Semantic Convention |
+| ---- | ----------- | ------ | ----------------- | ------------------- |
+| sensor | Identifies which sensor produced the reading: "outdoor" or "indoor" for the primary console sensors,
+or the channel number for an add-on remote sensor ("1".."10" for temperature/humidity sensors,
+"1".."16" for soil sensors).
+ | Any Str | Recommended | - |
+
 ### ambientweather.soil.moisture
 
 Soil moisture.
@@ -133,7 +170,25 @@ Soil moisture.
 | Name | Description | Values | Requirement Level | Semantic Convention |
 | ---- | ----------- | ------ | ----------------- | ------------------- |
 | sensor | Identifies which sensor produced the reading: "outdoor" or "indoor" for the primary console sensors,
-or the channel number ("1".."10") for an add-on remote sensor.
+or the channel number for an add-on remote sensor ("1".."10" for temperature/humidity sensors,
+"1".."16" for soil sensors).
+ | Any Str | Recommended | - |
+
+### ambientweather.soil.temperature
+
+Soil temperature.
+
+| Unit | Metric Type | Value Type | Stability |
+| ---- | ----------- | ---------- | --------- |
+| Cel | Gauge | Double | Development |
+
+#### Attributes
+
+| Name | Description | Values | Requirement Level | Semantic Convention |
+| ---- | ----------- | ------ | ----------------- | ------------------- |
+| sensor | Identifies which sensor produced the reading: "outdoor" or "indoor" for the primary console sensors,
+or the channel number for an add-on remote sensor ("1".."10" for temperature/humidity sensors,
+"1".."16" for soil sensors).
  | Any Str | Recommended | - |
 
 ### ambientweather.solar.radiation
@@ -157,7 +212,8 @@ Air temperature reading.
 | Name | Description | Values | Requirement Level | Semantic Convention |
 | ---- | ----------- | ------ | ----------------- | ------------------- |
 | sensor | Identifies which sensor produced the reading: "outdoor" or "indoor" for the primary console sensors,
-or the channel number ("1".."10") for an add-on remote sensor.
+or the channel number for an add-on remote sensor ("1".."10" for temperature/humidity sensors,
+"1".."16" for soil sensors).
  | Any Str | Recommended | - |
 
 ### ambientweather.uv.index
@@ -194,8 +250,8 @@ Instantaneous wind speed.
 
 ## Resource Attributes
 
-| Name | Description | Values | Enabled | Semantic Convention |
-| ---- | ----------- | ------ | ------- | ------------------- |
-| ambientweather.station.mac | The MAC address (AMBWeather `MAC`) or PASSKEY uniquely identifying the weather station. | Any Str | true | - |
-| ambientweather.station.name | A user-supplied friendly name for the station, set via the `station_name` config option. | Any Str | true | - |
-| ambientweather.station.type | The station type / firmware string reported by the console (e.g. "AMBWeatherV4.3.4"). | Any Str | true | - |
+| Name | Description | Values | Enabled | Semantic Convention | Stability |
+| ---- | ----------- | ------ | ------- | ------------------- | --------- |
+| ambientweather.station.mac | The MAC address (AMBWeather `MAC`) or PASSKEY uniquely identifying the weather station. | Any Str | true | - | - |
+| ambientweather.station.name | A user-supplied friendly name for the station, set via the `station_name` config option. | Any Str | true | - | - |
+| ambientweather.station.type | The station type / firmware string reported by the console (e.g. "AMBWeatherV4.3.4"). | Any Str | true | - | - |

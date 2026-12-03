@@ -5,7 +5,8 @@ description: |
   The Ambient Weather Receiver hosts an HTTP server that ingests metrics pushed by Ambient Weather Wi-Fi
   consoles configured in "custom server" mode (the WS View / Awnet "Customized" upload screen). Weather
   readings arrive as URL query parameters in the AMBWeather format and are converted into OpenTelemetry
-  gauge metrics. Measurements are converted to canonical SI/UCUM units, except for relative-humidity-style
+  gauge metrics. Ecowitt gateways (e.g. the GW3000) uploading in the Ecowitt protocol are also accepted,
+  including WH51 and WH52 soil sensors. Measurements are converted to canonical SI/UCUM units, except for relative-humidity-style
   percentages which are passed through unchanged.
 
 status:
@@ -40,7 +41,8 @@ attributes:
   sensor:
     description: |
       Identifies which sensor produced the reading: "outdoor" or "indoor" for the primary console sensors,
-      or the channel number ("1".."10") for an add-on remote sensor.
+      or the channel number for an add-on remote sensor ("1".."10" for temperature/humidity sensors,
+      "1".."16" for soil sensors).
     type: string
 
 metrics:
@@ -112,11 +114,35 @@ metrics:
     gauge:
       value_type: double
     attributes: [rainfall.period]
+  ambientweather.soil.battery.voltage:
+    description: Battery voltage reported by an Ecowitt WH51 or WH52 soil sensor.
+    enabled: true
+    stability: development
+    unit: V
+    gauge:
+      value_type: double
+    attributes: [sensor]
+  ambientweather.soil.conductivity:
+    description: Soil electrical conductivity (EC), reported by an Ecowitt WH52 soil sensor.
+    enabled: true
+    stability: development
+    unit: uS/cm
+    gauge:
+      value_type: double
+    attributes: [sensor]
   ambientweather.soil.moisture:
     description: Soil moisture.
     enabled: true
     stability: development
     unit: "%"
+    gauge:
+      value_type: double
+    attributes: [sensor]
+  ambientweather.soil.temperature:
+    description: Soil temperature.
+    enabled: true
+    stability: development
+    unit: Cel
     gauge:
       value_type: double
     attributes: [sensor]

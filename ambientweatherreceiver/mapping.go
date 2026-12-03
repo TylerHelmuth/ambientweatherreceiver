@@ -23,6 +23,9 @@ const dateUTCLayout = "2006-01-02 15:04:05"
 // maxSensorChannels is the highest add-on remote-sensor channel the AMBWeather protocol exposes.
 const maxSensorChannels = 10
 
+// maxSoilChannels is the highest soil-sensor channel an Ecowitt gateway exposes (WH51 and WH52 share it).
+const maxSoilChannels = 16
+
 // Unit-conversion factors from the device's imperial units to canonical SI/UCUM units.
 const (
 	mphToMetersPerSecond = 0.44704
@@ -43,6 +46,7 @@ var rainfallWindows = []struct {
 	{"hourlyrainin", "hourly"},
 	{"dailyrainin", "daily"},
 	{"24hourrainin", "24hour"},
+	{"last24hrainin", "24hour"},
 	{"weeklyrainin", "weekly"},
 	{"monthlyrainin", "monthly"},
 	{"yearlyrainin", "yearly"},
@@ -100,12 +104,32 @@ func (r *ambientWeatherReceiver) buildMetrics(fields url.Values) pmetric.Metrics
 		r.recordFloat(fields, fmt.Sprintf("humidity%d", ch), nil, func(v float64) {
 			mb.RecordAmbientweatherHumidityDataPoint(ts, v, sensor)
 		})
-		r.recordFloat(fields, fmt.Sprintf("soilhum%d", ch), nil, func(v float64) {
-			mb.RecordAmbientweatherSoilMoistureDataPoint(ts, v, sensor)
-		})
 		r.recordInt(fields, fmt.Sprintf("batt%d", ch), func(v int64) {
 			mb.RecordAmbientweatherBatteryStatusDataPoint(ts, v, sensor)
 		})
+	}
+
+	// Soil sensors. Each channel carries one family of keys: AMBWeather (soilhumN, soiltempNf),
+	// Ecowitt WH51 (soilmoistureN, soilbattN) or Ecowitt WH52 (soil_ec_*N, soil_ecN).
+	for ch := 1; ch <= maxSoilChannels; ch++ {
+		sensor := strconv.Itoa(ch)
+		recordMoisture := func(v float64) { mb.RecordAmbientweatherSoilMoistureDataPoint(ts, v, sensor) }
+		recordTemperature := func(v float64) { mb.RecordAmbientweatherSoilTemperatureDataPoint(ts, v, sensor) }
+		recordBattery := func(v float64) { mb.RecordAmbientweatherSoilBatteryVoltageDataPoint(ts, v, sensor) }
+
+		r.recordFloat(fields, fmt.Sprintf("soilhum%d", ch), nil, recordMoisture)
+		r.recordFloat(fields, fmt.Sprintf("soilmoisture%d", ch), nil, recordMoisture)
+		r.recordFloat(fields, fmt.Sprintf("soil_ec_hum%d", ch), nil, recordMoisture)
+
+		r.recordFloat(fields, fmt.Sprintf("soiltemp%df", ch), fahrenheitToCelsius, recordTemperature)
+		r.recordFloat(fields, fmt.Sprintf("soil_ec_temp%d", ch), fahrenheitToCelsius, recordTemperature)
+
+		r.recordFloat(fields, fmt.Sprintf("soil_ec%d", ch), nil, func(v float64) {
+			mb.RecordAmbientweatherSoilConductivityDataPoint(ts, v, sensor)
+		})
+
+		r.recordFloat(fields, fmt.Sprintf("soilbatt%d", ch), nil, recordBattery)
+		r.recordFloat(fields, fmt.Sprintf("soil_ec_batt%d", ch), nil, recordBattery)
 	}
 
 	// Wind (mph -> m/s; direction in degrees).

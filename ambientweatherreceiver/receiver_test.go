@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -122,6 +124,40 @@ func TestHandleReportGluedPathParams(t *testing.T) {
 	// tempf=78.8 -> (78.8-32)*5/9 = 26.0 Cel
 	assert.InDelta(t, 26.0, dataPointByAttr(t, byName["ambientweather.temperature"], "sensor", "outdoor").DoubleValue(), 1e-6)
 	assert.InDelta(t, 40.0, dataPointByAttr(t, byName["ambientweather.humidity"], "sensor", "outdoor").DoubleValue(), 1e-6)
+}
+
+func TestHandleReportEcowittGW3000WithWH52(t *testing.T) {
+	body, err := os.ReadFile(filepath.Join("testdata", "ecowitt_gw3000_wh52.txt"))
+	require.NoError(t, err)
+
+	sink := new(consumertest.MetricsSink)
+	r := newHandlerReceiver(t, sink)
+
+	req := httptest.NewRequest(http.MethodPost, "/data/report/", strings.NewReader(string(body)))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	r.handleReport(rec, req)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Len(t, sink.AllMetrics(), 1)
+	md := sink.AllMetrics()[0]
+
+	assert.Equal(t, "0123456789ABCDEF0123456789ABCDEF", resourceMAC(t, md))
+	assertResourceAttr(t, md.ResourceMetrics().At(0).Resource(), "ambientweather.station.type", "GW3000B_V1.2.6")
+
+	byName := metricsByName(md)
+	assert.InDelta(t, 10.0, dataPointByAttr(t, byName["ambientweather.soil.moisture"], "sensor", "1").DoubleValue(), 1e-6)
+	assert.InDelta(t, fahrenheitToCelsius(45.86), dataPointByAttr(t, byName["ambientweather.soil.temperature"], "sensor", "1").DoubleValue(), 1e-6)
+	assert.InDelta(t, 0.0, dataPointByAttr(t, byName["ambientweather.soil.conductivity"], "sensor", "1").DoubleValue(), 1e-6)
+	assert.InDelta(t, 1.68, dataPointByAttr(t, byName["ambientweather.soil.battery.voltage"], "sensor", "1").DoubleValue(), 1e-6)
+
+	assert.InDelta(t, fahrenheitToCelsius(44.24), dataPointByAttr(t, byName["ambientweather.temperature"], "sensor", "outdoor").DoubleValue(), 1e-6)
+	assert.InDelta(t, fahrenheitToCelsius(64.94), dataPointByAttr(t, byName["ambientweather.temperature"], "sensor", "indoor").DoubleValue(), 1e-6)
+	assert.InDelta(t, 0.0, dataPointByAttr(t, byName["ambientweather.rainfall"], "rainfall.period", "24hour").DoubleValue(), 1e-6)
+
+	for _, m := range []string{"ambientweather.soil.moisture", "ambientweather.soil.temperature", "ambientweather.soil.conductivity", "ambientweather.soil.battery.voltage"} {
+		assert.Equal(t, 1, byName[m].Gauge().DataPoints().Len(), m)
+	}
 }
 
 func TestHandleReportRejectsUnsupportedMethod(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 	"go.opentelemetry.io/collector/filter"
 	"go.opentelemetry.io/collector/pdata/pcommon"
 	"go.opentelemetry.io/collector/pdata/pmetric"
+	"go.opentelemetry.io/collector/pdata/xpdata/xhash"
 	"go.opentelemetry.io/collector/receiver"
 	"slices"
 	"time"
@@ -18,6 +19,15 @@ const (
 	AggregationStrategyMin = "min"
 	AggregationStrategyMax = "max"
 )
+
+// dataPointKey hashes dp's attributes and timestamps for O(1) dedup lookup.
+func dataPointKey(dp pmetric.NumberDataPoint) uint64 {
+	return xhash.Hash64(
+		xhash.WithMap(dp.Attributes()),
+		xhash.WithUint64(uint64(dp.StartTimestamp())),
+		xhash.WithUint64(uint64(dp.Timestamp())),
+	)
+}
 
 var MetricsInfo = metricsInfo{
 	AmbientweatherBatteryStatus: metricInfo{
@@ -52,8 +62,20 @@ var MetricsInfo = metricsInfo{
 		Name:       "ambientweather.rainfall",
 		Attributes: []string{"rainfall.period"},
 	},
+	AmbientweatherSoilBatteryVoltage: metricInfo{
+		Name:       "ambientweather.soil.battery.voltage",
+		Attributes: []string{"sensor"},
+	},
+	AmbientweatherSoilConductivity: metricInfo{
+		Name:       "ambientweather.soil.conductivity",
+		Attributes: []string{"sensor"},
+	},
 	AmbientweatherSoilMoisture: metricInfo{
 		Name:       "ambientweather.soil.moisture",
+		Attributes: []string{"sensor"},
+	},
+	AmbientweatherSoilTemperature: metricInfo{
+		Name:       "ambientweather.soil.temperature",
 		Attributes: []string{"sensor"},
 	},
 	AmbientweatherSolarRadiation: metricInfo{
@@ -78,22 +100,25 @@ var MetricsInfo = metricsInfo{
 }
 
 type metricsInfo struct {
-	AmbientweatherBatteryStatus     metricInfo
-	AmbientweatherHumidity          metricInfo
-	AmbientweatherLightningDistance metricInfo
-	AmbientweatherLightningStrikes  metricInfo
-	AmbientweatherPm25              metricInfo
-	AmbientweatherPressureAbsolute  metricInfo
-	AmbientweatherPressureRelative  metricInfo
-	AmbientweatherRainRate          metricInfo
-	AmbientweatherRainfall          metricInfo
-	AmbientweatherSoilMoisture      metricInfo
-	AmbientweatherSolarRadiation    metricInfo
-	AmbientweatherTemperature       metricInfo
-	AmbientweatherUvIndex           metricInfo
-	AmbientweatherWindDirection     metricInfo
-	AmbientweatherWindGust          metricInfo
-	AmbientweatherWindSpeed         metricInfo
+	AmbientweatherBatteryStatus      metricInfo
+	AmbientweatherHumidity           metricInfo
+	AmbientweatherLightningDistance  metricInfo
+	AmbientweatherLightningStrikes   metricInfo
+	AmbientweatherPm25               metricInfo
+	AmbientweatherPressureAbsolute   metricInfo
+	AmbientweatherPressureRelative   metricInfo
+	AmbientweatherRainRate           metricInfo
+	AmbientweatherRainfall           metricInfo
+	AmbientweatherSoilBatteryVoltage metricInfo
+	AmbientweatherSoilConductivity   metricInfo
+	AmbientweatherSoilMoisture       metricInfo
+	AmbientweatherSoilTemperature    metricInfo
+	AmbientweatherSolarRadiation     metricInfo
+	AmbientweatherTemperature        metricInfo
+	AmbientweatherUvIndex            metricInfo
+	AmbientweatherWindDirection      metricInfo
+	AmbientweatherWindGust           metricInfo
+	AmbientweatherWindSpeed          metricInfo
 }
 
 type metricInfo struct {
@@ -106,6 +131,7 @@ type metricAmbientweatherBatteryStatus struct {
 	config        AmbientweatherBatteryStatusMetricConfig // metric config provided by user.
 	capacity      int                                     // max observed number of data points added to the metric.
 	aggDataPoints []int64                                 // slice containing number of aggregated datapoints at each index
+	dpIndex       map[uint64]int                          // maps a data point's hash to its index, for O(1) dedup lookup.
 }
 
 // init fills ambientweather.battery.status metric with initial data.
@@ -116,6 +142,7 @@ func (m *metricAmbientweatherBatteryStatus) init() {
 	m.data.SetEmptyGauge()
 	m.data.Gauge().DataPoints().EnsureCapacity(m.capacity)
 	m.aggDataPoints = m.aggDataPoints[:0]
+	m.dpIndex = make(map[uint64]int, m.capacity)
 }
 
 func (m *metricAmbientweatherBatteryStatus) recordDataPoint(start pcommon.Timestamp, ts pcommon.Timestamp, val int64, sensorAttributeValue string) {
@@ -131,31 +158,31 @@ func (m *metricAmbientweatherBatteryStatus) recordDataPoint(start pcommon.Timest
 	}
 
 	var s string
+	key := dataPointKey(dp)
 	dps := m.data.Gauge().DataPoints()
-	for i := 0; i < dps.Len(); i++ {
+	if i, ok := m.dpIndex[key]; ok {
 		dpi := dps.At(i)
-		if dp.Attributes().Equal(dpi.Attributes()) && dp.StartTimestamp() == dpi.StartTimestamp() && dp.Timestamp() == dpi.Timestamp() {
-			switch s = m.config.AggregationStrategy; s {
-			case AggregationStrategySum, AggregationStrategyAvg:
-				dpi.SetIntValue(dpi.IntValue() + val)
-				m.aggDataPoints[i] += 1
-				return
-			case AggregationStrategyMin:
-				if dpi.IntValue() > val {
-					dpi.SetIntValue(val)
-				}
-				return
-			case AggregationStrategyMax:
-				if dpi.IntValue() < val {
-					dpi.SetIntValue(val)
-				}
-				return
+		switch s = m.config.AggregationStrategy; s {
+		case AggregationStrategySum, AggregationStrategyAvg:
+			dpi.SetIntValue(dpi.IntValue() + val)
+			m.aggDataPoints[i] += 1
+			return
+		case AggregationStrategyMin:
+			if dpi.IntValue() > val {
+				dpi.SetIntValue(val)
 			}
+			return
+		case AggregationStrategyMax:
+			if dpi.IntValue() < val {
+				dpi.SetIntValue(val)
+			}
+			return
 		}
 	}
 
 	dp.SetIntValue(val)
 	m.aggDataPoints = append(m.aggDataPoints, 1)
+	m.dpIndex[key] = dps.Len()
 	dp.MoveTo(dps.AppendEmpty())
 }
 
@@ -195,6 +222,7 @@ type metricAmbientweatherHumidity struct {
 	config        AmbientweatherHumidityMetricConfig // metric config provided by user.
 	capacity      int                                // max observed number of data points added to the metric.
 	aggDataPoints []float64                          // slice containing number of aggregated datapoints at each index
+	dpIndex       map[uint64]int                     // maps a data point's hash to its index, for O(1) dedup lookup.
 }
 
 // init fills ambientweather.humidity metric with initial data.
@@ -205,6 +233,7 @@ func (m *metricAmbientweatherHumidity) init() {
 	m.data.SetEmptyGauge()
 	m.data.Gauge().DataPoints().EnsureCapacity(m.capacity)
 	m.aggDataPoints = m.aggDataPoints[:0]
+	m.dpIndex = make(map[uint64]int, m.capacity)
 }
 
 func (m *metricAmbientweatherHumidity) recordDataPoint(start pcommon.Timestamp, ts pcommon.Timestamp, val float64, sensorAttributeValue string) {
@@ -220,31 +249,31 @@ func (m *metricAmbientweatherHumidity) recordDataPoint(start pcommon.Timestamp, 
 	}
 
 	var s string
+	key := dataPointKey(dp)
 	dps := m.data.Gauge().DataPoints()
-	for i := 0; i < dps.Len(); i++ {
+	if i, ok := m.dpIndex[key]; ok {
 		dpi := dps.At(i)
-		if dp.Attributes().Equal(dpi.Attributes()) && dp.StartTimestamp() == dpi.StartTimestamp() && dp.Timestamp() == dpi.Timestamp() {
-			switch s = m.config.AggregationStrategy; s {
-			case AggregationStrategySum, AggregationStrategyAvg:
-				dpi.SetDoubleValue(dpi.DoubleValue() + val)
-				m.aggDataPoints[i] += 1
-				return
-			case AggregationStrategyMin:
-				if dpi.DoubleValue() > val {
-					dpi.SetDoubleValue(val)
-				}
-				return
-			case AggregationStrategyMax:
-				if dpi.DoubleValue() < val {
-					dpi.SetDoubleValue(val)
-				}
-				return
+		switch s = m.config.AggregationStrategy; s {
+		case AggregationStrategySum, AggregationStrategyAvg:
+			dpi.SetDoubleValue(dpi.DoubleValue() + val)
+			m.aggDataPoints[i] += 1
+			return
+		case AggregationStrategyMin:
+			if dpi.DoubleValue() > val {
+				dpi.SetDoubleValue(val)
 			}
+			return
+		case AggregationStrategyMax:
+			if dpi.DoubleValue() < val {
+				dpi.SetDoubleValue(val)
+			}
+			return
 		}
 	}
 
 	dp.SetDoubleValue(val)
 	m.aggDataPoints = append(m.aggDataPoints, 1)
+	m.dpIndex[key] = dps.Len()
 	dp.MoveTo(dps.AppendEmpty())
 }
 
@@ -334,6 +363,7 @@ type metricAmbientweatherLightningStrikes struct {
 	config        AmbientweatherLightningStrikesMetricConfig // metric config provided by user.
 	capacity      int                                        // max observed number of data points added to the metric.
 	aggDataPoints []int64                                    // slice containing number of aggregated datapoints at each index
+	dpIndex       map[uint64]int                             // maps a data point's hash to its index, for O(1) dedup lookup.
 }
 
 // init fills ambientweather.lightning.strikes metric with initial data.
@@ -344,6 +374,7 @@ func (m *metricAmbientweatherLightningStrikes) init() {
 	m.data.SetEmptyGauge()
 	m.data.Gauge().DataPoints().EnsureCapacity(m.capacity)
 	m.aggDataPoints = m.aggDataPoints[:0]
+	m.dpIndex = make(map[uint64]int, m.capacity)
 }
 
 func (m *metricAmbientweatherLightningStrikes) recordDataPoint(start pcommon.Timestamp, ts pcommon.Timestamp, val int64, lightningPeriodAttributeValue string) {
@@ -359,31 +390,31 @@ func (m *metricAmbientweatherLightningStrikes) recordDataPoint(start pcommon.Tim
 	}
 
 	var s string
+	key := dataPointKey(dp)
 	dps := m.data.Gauge().DataPoints()
-	for i := 0; i < dps.Len(); i++ {
+	if i, ok := m.dpIndex[key]; ok {
 		dpi := dps.At(i)
-		if dp.Attributes().Equal(dpi.Attributes()) && dp.StartTimestamp() == dpi.StartTimestamp() && dp.Timestamp() == dpi.Timestamp() {
-			switch s = m.config.AggregationStrategy; s {
-			case AggregationStrategySum, AggregationStrategyAvg:
-				dpi.SetIntValue(dpi.IntValue() + val)
-				m.aggDataPoints[i] += 1
-				return
-			case AggregationStrategyMin:
-				if dpi.IntValue() > val {
-					dpi.SetIntValue(val)
-				}
-				return
-			case AggregationStrategyMax:
-				if dpi.IntValue() < val {
-					dpi.SetIntValue(val)
-				}
-				return
+		switch s = m.config.AggregationStrategy; s {
+		case AggregationStrategySum, AggregationStrategyAvg:
+			dpi.SetIntValue(dpi.IntValue() + val)
+			m.aggDataPoints[i] += 1
+			return
+		case AggregationStrategyMin:
+			if dpi.IntValue() > val {
+				dpi.SetIntValue(val)
 			}
+			return
+		case AggregationStrategyMax:
+			if dpi.IntValue() < val {
+				dpi.SetIntValue(val)
+			}
+			return
 		}
 	}
 
 	dp.SetIntValue(val)
 	m.aggDataPoints = append(m.aggDataPoints, 1)
+	m.dpIndex[key] = dps.Len()
 	dp.MoveTo(dps.AppendEmpty())
 }
 
@@ -423,6 +454,7 @@ type metricAmbientweatherPm25 struct {
 	config        AmbientweatherPm25MetricConfig // metric config provided by user.
 	capacity      int                            // max observed number of data points added to the metric.
 	aggDataPoints []float64                      // slice containing number of aggregated datapoints at each index
+	dpIndex       map[uint64]int                 // maps a data point's hash to its index, for O(1) dedup lookup.
 }
 
 // init fills ambientweather.pm25 metric with initial data.
@@ -433,6 +465,7 @@ func (m *metricAmbientweatherPm25) init() {
 	m.data.SetEmptyGauge()
 	m.data.Gauge().DataPoints().EnsureCapacity(m.capacity)
 	m.aggDataPoints = m.aggDataPoints[:0]
+	m.dpIndex = make(map[uint64]int, m.capacity)
 }
 
 func (m *metricAmbientweatherPm25) recordDataPoint(start pcommon.Timestamp, ts pcommon.Timestamp, val float64, sensorAttributeValue string) {
@@ -448,31 +481,31 @@ func (m *metricAmbientweatherPm25) recordDataPoint(start pcommon.Timestamp, ts p
 	}
 
 	var s string
+	key := dataPointKey(dp)
 	dps := m.data.Gauge().DataPoints()
-	for i := 0; i < dps.Len(); i++ {
+	if i, ok := m.dpIndex[key]; ok {
 		dpi := dps.At(i)
-		if dp.Attributes().Equal(dpi.Attributes()) && dp.StartTimestamp() == dpi.StartTimestamp() && dp.Timestamp() == dpi.Timestamp() {
-			switch s = m.config.AggregationStrategy; s {
-			case AggregationStrategySum, AggregationStrategyAvg:
-				dpi.SetDoubleValue(dpi.DoubleValue() + val)
-				m.aggDataPoints[i] += 1
-				return
-			case AggregationStrategyMin:
-				if dpi.DoubleValue() > val {
-					dpi.SetDoubleValue(val)
-				}
-				return
-			case AggregationStrategyMax:
-				if dpi.DoubleValue() < val {
-					dpi.SetDoubleValue(val)
-				}
-				return
+		switch s = m.config.AggregationStrategy; s {
+		case AggregationStrategySum, AggregationStrategyAvg:
+			dpi.SetDoubleValue(dpi.DoubleValue() + val)
+			m.aggDataPoints[i] += 1
+			return
+		case AggregationStrategyMin:
+			if dpi.DoubleValue() > val {
+				dpi.SetDoubleValue(val)
 			}
+			return
+		case AggregationStrategyMax:
+			if dpi.DoubleValue() < val {
+				dpi.SetDoubleValue(val)
+			}
+			return
 		}
 	}
 
 	dp.SetDoubleValue(val)
 	m.aggDataPoints = append(m.aggDataPoints, 1)
+	m.dpIndex[key] = dps.Len()
 	dp.MoveTo(dps.AppendEmpty())
 }
 
@@ -662,6 +695,7 @@ type metricAmbientweatherRainfall struct {
 	config        AmbientweatherRainfallMetricConfig // metric config provided by user.
 	capacity      int                                // max observed number of data points added to the metric.
 	aggDataPoints []float64                          // slice containing number of aggregated datapoints at each index
+	dpIndex       map[uint64]int                     // maps a data point's hash to its index, for O(1) dedup lookup.
 }
 
 // init fills ambientweather.rainfall metric with initial data.
@@ -672,6 +706,7 @@ func (m *metricAmbientweatherRainfall) init() {
 	m.data.SetEmptyGauge()
 	m.data.Gauge().DataPoints().EnsureCapacity(m.capacity)
 	m.aggDataPoints = m.aggDataPoints[:0]
+	m.dpIndex = make(map[uint64]int, m.capacity)
 }
 
 func (m *metricAmbientweatherRainfall) recordDataPoint(start pcommon.Timestamp, ts pcommon.Timestamp, val float64, rainfallPeriodAttributeValue string) {
@@ -687,31 +722,31 @@ func (m *metricAmbientweatherRainfall) recordDataPoint(start pcommon.Timestamp, 
 	}
 
 	var s string
+	key := dataPointKey(dp)
 	dps := m.data.Gauge().DataPoints()
-	for i := 0; i < dps.Len(); i++ {
+	if i, ok := m.dpIndex[key]; ok {
 		dpi := dps.At(i)
-		if dp.Attributes().Equal(dpi.Attributes()) && dp.StartTimestamp() == dpi.StartTimestamp() && dp.Timestamp() == dpi.Timestamp() {
-			switch s = m.config.AggregationStrategy; s {
-			case AggregationStrategySum, AggregationStrategyAvg:
-				dpi.SetDoubleValue(dpi.DoubleValue() + val)
-				m.aggDataPoints[i] += 1
-				return
-			case AggregationStrategyMin:
-				if dpi.DoubleValue() > val {
-					dpi.SetDoubleValue(val)
-				}
-				return
-			case AggregationStrategyMax:
-				if dpi.DoubleValue() < val {
-					dpi.SetDoubleValue(val)
-				}
-				return
+		switch s = m.config.AggregationStrategy; s {
+		case AggregationStrategySum, AggregationStrategyAvg:
+			dpi.SetDoubleValue(dpi.DoubleValue() + val)
+			m.aggDataPoints[i] += 1
+			return
+		case AggregationStrategyMin:
+			if dpi.DoubleValue() > val {
+				dpi.SetDoubleValue(val)
 			}
+			return
+		case AggregationStrategyMax:
+			if dpi.DoubleValue() < val {
+				dpi.SetDoubleValue(val)
+			}
+			return
 		}
 	}
 
 	dp.SetDoubleValue(val)
 	m.aggDataPoints = append(m.aggDataPoints, 1)
+	m.dpIndex[key] = dps.Len()
 	dp.MoveTo(dps.AppendEmpty())
 }
 
@@ -746,11 +781,194 @@ func newMetricAmbientweatherRainfall(cfg AmbientweatherRainfallMetricConfig) met
 	return m
 }
 
+type metricAmbientweatherSoilBatteryVoltage struct {
+	data          pmetric.Metric                               // data buffer for generated metric.
+	config        AmbientweatherSoilBatteryVoltageMetricConfig // metric config provided by user.
+	capacity      int                                          // max observed number of data points added to the metric.
+	aggDataPoints []float64                                    // slice containing number of aggregated datapoints at each index
+	dpIndex       map[uint64]int                               // maps a data point's hash to its index, for O(1) dedup lookup.
+}
+
+// init fills ambientweather.soil.battery.voltage metric with initial data.
+func (m *metricAmbientweatherSoilBatteryVoltage) init() {
+	m.data.SetName("ambientweather.soil.battery.voltage")
+	m.data.SetDescription("Battery voltage reported by an Ecowitt WH51 or WH52 soil sensor.")
+	m.data.SetUnit("V")
+	m.data.SetEmptyGauge()
+	m.data.Gauge().DataPoints().EnsureCapacity(m.capacity)
+	m.aggDataPoints = m.aggDataPoints[:0]
+	m.dpIndex = make(map[uint64]int, m.capacity)
+}
+
+func (m *metricAmbientweatherSoilBatteryVoltage) recordDataPoint(start pcommon.Timestamp, ts pcommon.Timestamp, val float64, sensorAttributeValue string) {
+	if !m.config.Enabled {
+		return
+	}
+
+	dp := pmetric.NewNumberDataPoint()
+	dp.SetStartTimestamp(start)
+	dp.SetTimestamp(ts)
+	if slices.Contains(m.config.EnabledAttributes, AmbientweatherSoilBatteryVoltageMetricAttributeKeySensor) {
+		dp.Attributes().PutStr("sensor", sensorAttributeValue)
+	}
+
+	var s string
+	key := dataPointKey(dp)
+	dps := m.data.Gauge().DataPoints()
+	if i, ok := m.dpIndex[key]; ok {
+		dpi := dps.At(i)
+		switch s = m.config.AggregationStrategy; s {
+		case AggregationStrategySum, AggregationStrategyAvg:
+			dpi.SetDoubleValue(dpi.DoubleValue() + val)
+			m.aggDataPoints[i] += 1
+			return
+		case AggregationStrategyMin:
+			if dpi.DoubleValue() > val {
+				dpi.SetDoubleValue(val)
+			}
+			return
+		case AggregationStrategyMax:
+			if dpi.DoubleValue() < val {
+				dpi.SetDoubleValue(val)
+			}
+			return
+		}
+	}
+
+	dp.SetDoubleValue(val)
+	m.aggDataPoints = append(m.aggDataPoints, 1)
+	m.dpIndex[key] = dps.Len()
+	dp.MoveTo(dps.AppendEmpty())
+}
+
+// updateCapacity saves max length of data point slices that will be used for the slice capacity.
+func (m *metricAmbientweatherSoilBatteryVoltage) updateCapacity() {
+	if m.data.Gauge().DataPoints().Len() > m.capacity {
+		m.capacity = m.data.Gauge().DataPoints().Len()
+	}
+}
+
+// emit appends recorded metric data to a metrics slice and prepares it for recording another set of data points.
+func (m *metricAmbientweatherSoilBatteryVoltage) emit(metrics pmetric.MetricSlice) {
+	if m.config.Enabled && m.data.Gauge().DataPoints().Len() > 0 {
+		if m.config.AggregationStrategy == AggregationStrategyAvg {
+			for i, aggCount := range m.aggDataPoints {
+				m.data.Gauge().DataPoints().At(i).SetDoubleValue(m.data.Gauge().DataPoints().At(i).DoubleValue() / aggCount)
+			}
+		}
+		m.updateCapacity()
+		m.data.MoveTo(metrics.AppendEmpty())
+		m.init()
+	}
+}
+
+func newMetricAmbientweatherSoilBatteryVoltage(cfg AmbientweatherSoilBatteryVoltageMetricConfig) metricAmbientweatherSoilBatteryVoltage {
+	m := metricAmbientweatherSoilBatteryVoltage{config: cfg}
+
+	if cfg.Enabled {
+		m.data = pmetric.NewMetric()
+		m.init()
+	}
+	return m
+}
+
+type metricAmbientweatherSoilConductivity struct {
+	data          pmetric.Metric                             // data buffer for generated metric.
+	config        AmbientweatherSoilConductivityMetricConfig // metric config provided by user.
+	capacity      int                                        // max observed number of data points added to the metric.
+	aggDataPoints []float64                                  // slice containing number of aggregated datapoints at each index
+	dpIndex       map[uint64]int                             // maps a data point's hash to its index, for O(1) dedup lookup.
+}
+
+// init fills ambientweather.soil.conductivity metric with initial data.
+func (m *metricAmbientweatherSoilConductivity) init() {
+	m.data.SetName("ambientweather.soil.conductivity")
+	m.data.SetDescription("Soil electrical conductivity (EC), reported by an Ecowitt WH52 soil sensor.")
+	m.data.SetUnit("uS/cm")
+	m.data.SetEmptyGauge()
+	m.data.Gauge().DataPoints().EnsureCapacity(m.capacity)
+	m.aggDataPoints = m.aggDataPoints[:0]
+	m.dpIndex = make(map[uint64]int, m.capacity)
+}
+
+func (m *metricAmbientweatherSoilConductivity) recordDataPoint(start pcommon.Timestamp, ts pcommon.Timestamp, val float64, sensorAttributeValue string) {
+	if !m.config.Enabled {
+		return
+	}
+
+	dp := pmetric.NewNumberDataPoint()
+	dp.SetStartTimestamp(start)
+	dp.SetTimestamp(ts)
+	if slices.Contains(m.config.EnabledAttributes, AmbientweatherSoilConductivityMetricAttributeKeySensor) {
+		dp.Attributes().PutStr("sensor", sensorAttributeValue)
+	}
+
+	var s string
+	key := dataPointKey(dp)
+	dps := m.data.Gauge().DataPoints()
+	if i, ok := m.dpIndex[key]; ok {
+		dpi := dps.At(i)
+		switch s = m.config.AggregationStrategy; s {
+		case AggregationStrategySum, AggregationStrategyAvg:
+			dpi.SetDoubleValue(dpi.DoubleValue() + val)
+			m.aggDataPoints[i] += 1
+			return
+		case AggregationStrategyMin:
+			if dpi.DoubleValue() > val {
+				dpi.SetDoubleValue(val)
+			}
+			return
+		case AggregationStrategyMax:
+			if dpi.DoubleValue() < val {
+				dpi.SetDoubleValue(val)
+			}
+			return
+		}
+	}
+
+	dp.SetDoubleValue(val)
+	m.aggDataPoints = append(m.aggDataPoints, 1)
+	m.dpIndex[key] = dps.Len()
+	dp.MoveTo(dps.AppendEmpty())
+}
+
+// updateCapacity saves max length of data point slices that will be used for the slice capacity.
+func (m *metricAmbientweatherSoilConductivity) updateCapacity() {
+	if m.data.Gauge().DataPoints().Len() > m.capacity {
+		m.capacity = m.data.Gauge().DataPoints().Len()
+	}
+}
+
+// emit appends recorded metric data to a metrics slice and prepares it for recording another set of data points.
+func (m *metricAmbientweatherSoilConductivity) emit(metrics pmetric.MetricSlice) {
+	if m.config.Enabled && m.data.Gauge().DataPoints().Len() > 0 {
+		if m.config.AggregationStrategy == AggregationStrategyAvg {
+			for i, aggCount := range m.aggDataPoints {
+				m.data.Gauge().DataPoints().At(i).SetDoubleValue(m.data.Gauge().DataPoints().At(i).DoubleValue() / aggCount)
+			}
+		}
+		m.updateCapacity()
+		m.data.MoveTo(metrics.AppendEmpty())
+		m.init()
+	}
+}
+
+func newMetricAmbientweatherSoilConductivity(cfg AmbientweatherSoilConductivityMetricConfig) metricAmbientweatherSoilConductivity {
+	m := metricAmbientweatherSoilConductivity{config: cfg}
+
+	if cfg.Enabled {
+		m.data = pmetric.NewMetric()
+		m.init()
+	}
+	return m
+}
+
 type metricAmbientweatherSoilMoisture struct {
 	data          pmetric.Metric                         // data buffer for generated metric.
 	config        AmbientweatherSoilMoistureMetricConfig // metric config provided by user.
 	capacity      int                                    // max observed number of data points added to the metric.
 	aggDataPoints []float64                              // slice containing number of aggregated datapoints at each index
+	dpIndex       map[uint64]int                         // maps a data point's hash to its index, for O(1) dedup lookup.
 }
 
 // init fills ambientweather.soil.moisture metric with initial data.
@@ -761,6 +979,7 @@ func (m *metricAmbientweatherSoilMoisture) init() {
 	m.data.SetEmptyGauge()
 	m.data.Gauge().DataPoints().EnsureCapacity(m.capacity)
 	m.aggDataPoints = m.aggDataPoints[:0]
+	m.dpIndex = make(map[uint64]int, m.capacity)
 }
 
 func (m *metricAmbientweatherSoilMoisture) recordDataPoint(start pcommon.Timestamp, ts pcommon.Timestamp, val float64, sensorAttributeValue string) {
@@ -776,31 +995,31 @@ func (m *metricAmbientweatherSoilMoisture) recordDataPoint(start pcommon.Timesta
 	}
 
 	var s string
+	key := dataPointKey(dp)
 	dps := m.data.Gauge().DataPoints()
-	for i := 0; i < dps.Len(); i++ {
+	if i, ok := m.dpIndex[key]; ok {
 		dpi := dps.At(i)
-		if dp.Attributes().Equal(dpi.Attributes()) && dp.StartTimestamp() == dpi.StartTimestamp() && dp.Timestamp() == dpi.Timestamp() {
-			switch s = m.config.AggregationStrategy; s {
-			case AggregationStrategySum, AggregationStrategyAvg:
-				dpi.SetDoubleValue(dpi.DoubleValue() + val)
-				m.aggDataPoints[i] += 1
-				return
-			case AggregationStrategyMin:
-				if dpi.DoubleValue() > val {
-					dpi.SetDoubleValue(val)
-				}
-				return
-			case AggregationStrategyMax:
-				if dpi.DoubleValue() < val {
-					dpi.SetDoubleValue(val)
-				}
-				return
+		switch s = m.config.AggregationStrategy; s {
+		case AggregationStrategySum, AggregationStrategyAvg:
+			dpi.SetDoubleValue(dpi.DoubleValue() + val)
+			m.aggDataPoints[i] += 1
+			return
+		case AggregationStrategyMin:
+			if dpi.DoubleValue() > val {
+				dpi.SetDoubleValue(val)
 			}
+			return
+		case AggregationStrategyMax:
+			if dpi.DoubleValue() < val {
+				dpi.SetDoubleValue(val)
+			}
+			return
 		}
 	}
 
 	dp.SetDoubleValue(val)
 	m.aggDataPoints = append(m.aggDataPoints, 1)
+	m.dpIndex[key] = dps.Len()
 	dp.MoveTo(dps.AppendEmpty())
 }
 
@@ -827,6 +1046,97 @@ func (m *metricAmbientweatherSoilMoisture) emit(metrics pmetric.MetricSlice) {
 
 func newMetricAmbientweatherSoilMoisture(cfg AmbientweatherSoilMoistureMetricConfig) metricAmbientweatherSoilMoisture {
 	m := metricAmbientweatherSoilMoisture{config: cfg}
+
+	if cfg.Enabled {
+		m.data = pmetric.NewMetric()
+		m.init()
+	}
+	return m
+}
+
+type metricAmbientweatherSoilTemperature struct {
+	data          pmetric.Metric                            // data buffer for generated metric.
+	config        AmbientweatherSoilTemperatureMetricConfig // metric config provided by user.
+	capacity      int                                       // max observed number of data points added to the metric.
+	aggDataPoints []float64                                 // slice containing number of aggregated datapoints at each index
+	dpIndex       map[uint64]int                            // maps a data point's hash to its index, for O(1) dedup lookup.
+}
+
+// init fills ambientweather.soil.temperature metric with initial data.
+func (m *metricAmbientweatherSoilTemperature) init() {
+	m.data.SetName("ambientweather.soil.temperature")
+	m.data.SetDescription("Soil temperature.")
+	m.data.SetUnit("Cel")
+	m.data.SetEmptyGauge()
+	m.data.Gauge().DataPoints().EnsureCapacity(m.capacity)
+	m.aggDataPoints = m.aggDataPoints[:0]
+	m.dpIndex = make(map[uint64]int, m.capacity)
+}
+
+func (m *metricAmbientweatherSoilTemperature) recordDataPoint(start pcommon.Timestamp, ts pcommon.Timestamp, val float64, sensorAttributeValue string) {
+	if !m.config.Enabled {
+		return
+	}
+
+	dp := pmetric.NewNumberDataPoint()
+	dp.SetStartTimestamp(start)
+	dp.SetTimestamp(ts)
+	if slices.Contains(m.config.EnabledAttributes, AmbientweatherSoilTemperatureMetricAttributeKeySensor) {
+		dp.Attributes().PutStr("sensor", sensorAttributeValue)
+	}
+
+	var s string
+	key := dataPointKey(dp)
+	dps := m.data.Gauge().DataPoints()
+	if i, ok := m.dpIndex[key]; ok {
+		dpi := dps.At(i)
+		switch s = m.config.AggregationStrategy; s {
+		case AggregationStrategySum, AggregationStrategyAvg:
+			dpi.SetDoubleValue(dpi.DoubleValue() + val)
+			m.aggDataPoints[i] += 1
+			return
+		case AggregationStrategyMin:
+			if dpi.DoubleValue() > val {
+				dpi.SetDoubleValue(val)
+			}
+			return
+		case AggregationStrategyMax:
+			if dpi.DoubleValue() < val {
+				dpi.SetDoubleValue(val)
+			}
+			return
+		}
+	}
+
+	dp.SetDoubleValue(val)
+	m.aggDataPoints = append(m.aggDataPoints, 1)
+	m.dpIndex[key] = dps.Len()
+	dp.MoveTo(dps.AppendEmpty())
+}
+
+// updateCapacity saves max length of data point slices that will be used for the slice capacity.
+func (m *metricAmbientweatherSoilTemperature) updateCapacity() {
+	if m.data.Gauge().DataPoints().Len() > m.capacity {
+		m.capacity = m.data.Gauge().DataPoints().Len()
+	}
+}
+
+// emit appends recorded metric data to a metrics slice and prepares it for recording another set of data points.
+func (m *metricAmbientweatherSoilTemperature) emit(metrics pmetric.MetricSlice) {
+	if m.config.Enabled && m.data.Gauge().DataPoints().Len() > 0 {
+		if m.config.AggregationStrategy == AggregationStrategyAvg {
+			for i, aggCount := range m.aggDataPoints {
+				m.data.Gauge().DataPoints().At(i).SetDoubleValue(m.data.Gauge().DataPoints().At(i).DoubleValue() / aggCount)
+			}
+		}
+		m.updateCapacity()
+		m.data.MoveTo(metrics.AppendEmpty())
+		m.init()
+	}
+}
+
+func newMetricAmbientweatherSoilTemperature(cfg AmbientweatherSoilTemperatureMetricConfig) metricAmbientweatherSoilTemperature {
+	m := metricAmbientweatherSoilTemperature{config: cfg}
 
 	if cfg.Enabled {
 		m.data = pmetric.NewMetric()
@@ -890,6 +1200,7 @@ type metricAmbientweatherTemperature struct {
 	config        AmbientweatherTemperatureMetricConfig // metric config provided by user.
 	capacity      int                                   // max observed number of data points added to the metric.
 	aggDataPoints []float64                             // slice containing number of aggregated datapoints at each index
+	dpIndex       map[uint64]int                        // maps a data point's hash to its index, for O(1) dedup lookup.
 }
 
 // init fills ambientweather.temperature metric with initial data.
@@ -900,6 +1211,7 @@ func (m *metricAmbientweatherTemperature) init() {
 	m.data.SetEmptyGauge()
 	m.data.Gauge().DataPoints().EnsureCapacity(m.capacity)
 	m.aggDataPoints = m.aggDataPoints[:0]
+	m.dpIndex = make(map[uint64]int, m.capacity)
 }
 
 func (m *metricAmbientweatherTemperature) recordDataPoint(start pcommon.Timestamp, ts pcommon.Timestamp, val float64, sensorAttributeValue string) {
@@ -915,31 +1227,31 @@ func (m *metricAmbientweatherTemperature) recordDataPoint(start pcommon.Timestam
 	}
 
 	var s string
+	key := dataPointKey(dp)
 	dps := m.data.Gauge().DataPoints()
-	for i := 0; i < dps.Len(); i++ {
+	if i, ok := m.dpIndex[key]; ok {
 		dpi := dps.At(i)
-		if dp.Attributes().Equal(dpi.Attributes()) && dp.StartTimestamp() == dpi.StartTimestamp() && dp.Timestamp() == dpi.Timestamp() {
-			switch s = m.config.AggregationStrategy; s {
-			case AggregationStrategySum, AggregationStrategyAvg:
-				dpi.SetDoubleValue(dpi.DoubleValue() + val)
-				m.aggDataPoints[i] += 1
-				return
-			case AggregationStrategyMin:
-				if dpi.DoubleValue() > val {
-					dpi.SetDoubleValue(val)
-				}
-				return
-			case AggregationStrategyMax:
-				if dpi.DoubleValue() < val {
-					dpi.SetDoubleValue(val)
-				}
-				return
+		switch s = m.config.AggregationStrategy; s {
+		case AggregationStrategySum, AggregationStrategyAvg:
+			dpi.SetDoubleValue(dpi.DoubleValue() + val)
+			m.aggDataPoints[i] += 1
+			return
+		case AggregationStrategyMin:
+			if dpi.DoubleValue() > val {
+				dpi.SetDoubleValue(val)
 			}
+			return
+		case AggregationStrategyMax:
+			if dpi.DoubleValue() < val {
+				dpi.SetDoubleValue(val)
+			}
+			return
 		}
 	}
 
 	dp.SetDoubleValue(val)
 	m.aggDataPoints = append(m.aggDataPoints, 1)
+	m.dpIndex[key] = dps.Len()
 	dp.MoveTo(dps.AppendEmpty())
 }
 
@@ -1177,29 +1489,32 @@ func newMetricAmbientweatherWindSpeed(cfg AmbientweatherWindSpeedMetricConfig) m
 // MetricsBuilder provides an interface for scrapers to report metrics while taking care of all the transformations
 // required to produce metric representation defined in metadata and user config.
 type MetricsBuilder struct {
-	config                                MetricsBuilderConfig // config of the metrics builder.
-	startTime                             pcommon.Timestamp    // start time that will be applied to all recorded data points.
-	metricsCapacity                       int                  // maximum observed number of metrics per resource.
-	metricsBuffer                         pmetric.Metrics      // accumulates metrics data before emitting.
-	buildInfo                             component.BuildInfo  // contains version information.
-	resourceAttributeIncludeFilter        map[string]filter.Filter
-	resourceAttributeExcludeFilter        map[string]filter.Filter
-	metricAmbientweatherBatteryStatus     metricAmbientweatherBatteryStatus
-	metricAmbientweatherHumidity          metricAmbientweatherHumidity
-	metricAmbientweatherLightningDistance metricAmbientweatherLightningDistance
-	metricAmbientweatherLightningStrikes  metricAmbientweatherLightningStrikes
-	metricAmbientweatherPm25              metricAmbientweatherPm25
-	metricAmbientweatherPressureAbsolute  metricAmbientweatherPressureAbsolute
-	metricAmbientweatherPressureRelative  metricAmbientweatherPressureRelative
-	metricAmbientweatherRainRate          metricAmbientweatherRainRate
-	metricAmbientweatherRainfall          metricAmbientweatherRainfall
-	metricAmbientweatherSoilMoisture      metricAmbientweatherSoilMoisture
-	metricAmbientweatherSolarRadiation    metricAmbientweatherSolarRadiation
-	metricAmbientweatherTemperature       metricAmbientweatherTemperature
-	metricAmbientweatherUvIndex           metricAmbientweatherUvIndex
-	metricAmbientweatherWindDirection     metricAmbientweatherWindDirection
-	metricAmbientweatherWindGust          metricAmbientweatherWindGust
-	metricAmbientweatherWindSpeed         metricAmbientweatherWindSpeed
+	config                                 MetricsBuilderConfig // config of the metrics builder.
+	startTime                              pcommon.Timestamp    // start time that will be applied to all recorded data points.
+	metricsCapacity                        int                  // maximum observed number of metrics per resource.
+	metricsBuffer                          pmetric.Metrics      // accumulates metrics data before emitting.
+	buildInfo                              component.BuildInfo  // contains version information.
+	resourceAttributeIncludeFilter         map[string]filter.Filter
+	resourceAttributeExcludeFilter         map[string]filter.Filter
+	metricAmbientweatherBatteryStatus      metricAmbientweatherBatteryStatus
+	metricAmbientweatherHumidity           metricAmbientweatherHumidity
+	metricAmbientweatherLightningDistance  metricAmbientweatherLightningDistance
+	metricAmbientweatherLightningStrikes   metricAmbientweatherLightningStrikes
+	metricAmbientweatherPm25               metricAmbientweatherPm25
+	metricAmbientweatherPressureAbsolute   metricAmbientweatherPressureAbsolute
+	metricAmbientweatherPressureRelative   metricAmbientweatherPressureRelative
+	metricAmbientweatherRainRate           metricAmbientweatherRainRate
+	metricAmbientweatherRainfall           metricAmbientweatherRainfall
+	metricAmbientweatherSoilBatteryVoltage metricAmbientweatherSoilBatteryVoltage
+	metricAmbientweatherSoilConductivity   metricAmbientweatherSoilConductivity
+	metricAmbientweatherSoilMoisture       metricAmbientweatherSoilMoisture
+	metricAmbientweatherSoilTemperature    metricAmbientweatherSoilTemperature
+	metricAmbientweatherSolarRadiation     metricAmbientweatherSolarRadiation
+	metricAmbientweatherTemperature        metricAmbientweatherTemperature
+	metricAmbientweatherUvIndex            metricAmbientweatherUvIndex
+	metricAmbientweatherWindDirection      metricAmbientweatherWindDirection
+	metricAmbientweatherWindGust           metricAmbientweatherWindGust
+	metricAmbientweatherWindSpeed          metricAmbientweatherWindSpeed
 }
 
 // MetricBuilderOption applies changes to default metrics builder.
@@ -1221,28 +1536,31 @@ func WithStartTime(startTime pcommon.Timestamp) MetricBuilderOption {
 }
 func NewMetricsBuilder(mbc MetricsBuilderConfig, settings receiver.Settings, options ...MetricBuilderOption) *MetricsBuilder {
 	mb := &MetricsBuilder{
-		config:                                mbc,
-		startTime:                             pcommon.NewTimestampFromTime(time.Now()),
-		metricsBuffer:                         pmetric.NewMetrics(),
-		buildInfo:                             settings.BuildInfo,
-		metricAmbientweatherBatteryStatus:     newMetricAmbientweatherBatteryStatus(mbc.Metrics.AmbientweatherBatteryStatus),
-		metricAmbientweatherHumidity:          newMetricAmbientweatherHumidity(mbc.Metrics.AmbientweatherHumidity),
-		metricAmbientweatherLightningDistance: newMetricAmbientweatherLightningDistance(mbc.Metrics.AmbientweatherLightningDistance),
-		metricAmbientweatherLightningStrikes:  newMetricAmbientweatherLightningStrikes(mbc.Metrics.AmbientweatherLightningStrikes),
-		metricAmbientweatherPm25:              newMetricAmbientweatherPm25(mbc.Metrics.AmbientweatherPm25),
-		metricAmbientweatherPressureAbsolute:  newMetricAmbientweatherPressureAbsolute(mbc.Metrics.AmbientweatherPressureAbsolute),
-		metricAmbientweatherPressureRelative:  newMetricAmbientweatherPressureRelative(mbc.Metrics.AmbientweatherPressureRelative),
-		metricAmbientweatherRainRate:          newMetricAmbientweatherRainRate(mbc.Metrics.AmbientweatherRainRate),
-		metricAmbientweatherRainfall:          newMetricAmbientweatherRainfall(mbc.Metrics.AmbientweatherRainfall),
-		metricAmbientweatherSoilMoisture:      newMetricAmbientweatherSoilMoisture(mbc.Metrics.AmbientweatherSoilMoisture),
-		metricAmbientweatherSolarRadiation:    newMetricAmbientweatherSolarRadiation(mbc.Metrics.AmbientweatherSolarRadiation),
-		metricAmbientweatherTemperature:       newMetricAmbientweatherTemperature(mbc.Metrics.AmbientweatherTemperature),
-		metricAmbientweatherUvIndex:           newMetricAmbientweatherUvIndex(mbc.Metrics.AmbientweatherUvIndex),
-		metricAmbientweatherWindDirection:     newMetricAmbientweatherWindDirection(mbc.Metrics.AmbientweatherWindDirection),
-		metricAmbientweatherWindGust:          newMetricAmbientweatherWindGust(mbc.Metrics.AmbientweatherWindGust),
-		metricAmbientweatherWindSpeed:         newMetricAmbientweatherWindSpeed(mbc.Metrics.AmbientweatherWindSpeed),
-		resourceAttributeIncludeFilter:        make(map[string]filter.Filter),
-		resourceAttributeExcludeFilter:        make(map[string]filter.Filter),
+		config:                                 mbc,
+		startTime:                              pcommon.NewTimestampFromTime(time.Now()),
+		metricsBuffer:                          pmetric.NewMetrics(),
+		buildInfo:                              settings.BuildInfo,
+		metricAmbientweatherBatteryStatus:      newMetricAmbientweatherBatteryStatus(mbc.Metrics.AmbientweatherBatteryStatus),
+		metricAmbientweatherHumidity:           newMetricAmbientweatherHumidity(mbc.Metrics.AmbientweatherHumidity),
+		metricAmbientweatherLightningDistance:  newMetricAmbientweatherLightningDistance(mbc.Metrics.AmbientweatherLightningDistance),
+		metricAmbientweatherLightningStrikes:   newMetricAmbientweatherLightningStrikes(mbc.Metrics.AmbientweatherLightningStrikes),
+		metricAmbientweatherPm25:               newMetricAmbientweatherPm25(mbc.Metrics.AmbientweatherPm25),
+		metricAmbientweatherPressureAbsolute:   newMetricAmbientweatherPressureAbsolute(mbc.Metrics.AmbientweatherPressureAbsolute),
+		metricAmbientweatherPressureRelative:   newMetricAmbientweatherPressureRelative(mbc.Metrics.AmbientweatherPressureRelative),
+		metricAmbientweatherRainRate:           newMetricAmbientweatherRainRate(mbc.Metrics.AmbientweatherRainRate),
+		metricAmbientweatherRainfall:           newMetricAmbientweatherRainfall(mbc.Metrics.AmbientweatherRainfall),
+		metricAmbientweatherSoilBatteryVoltage: newMetricAmbientweatherSoilBatteryVoltage(mbc.Metrics.AmbientweatherSoilBatteryVoltage),
+		metricAmbientweatherSoilConductivity:   newMetricAmbientweatherSoilConductivity(mbc.Metrics.AmbientweatherSoilConductivity),
+		metricAmbientweatherSoilMoisture:       newMetricAmbientweatherSoilMoisture(mbc.Metrics.AmbientweatherSoilMoisture),
+		metricAmbientweatherSoilTemperature:    newMetricAmbientweatherSoilTemperature(mbc.Metrics.AmbientweatherSoilTemperature),
+		metricAmbientweatherSolarRadiation:     newMetricAmbientweatherSolarRadiation(mbc.Metrics.AmbientweatherSolarRadiation),
+		metricAmbientweatherTemperature:        newMetricAmbientweatherTemperature(mbc.Metrics.AmbientweatherTemperature),
+		metricAmbientweatherUvIndex:            newMetricAmbientweatherUvIndex(mbc.Metrics.AmbientweatherUvIndex),
+		metricAmbientweatherWindDirection:      newMetricAmbientweatherWindDirection(mbc.Metrics.AmbientweatherWindDirection),
+		metricAmbientweatherWindGust:           newMetricAmbientweatherWindGust(mbc.Metrics.AmbientweatherWindGust),
+		metricAmbientweatherWindSpeed:          newMetricAmbientweatherWindSpeed(mbc.Metrics.AmbientweatherWindSpeed),
+		resourceAttributeIncludeFilter:         make(map[string]filter.Filter),
+		resourceAttributeExcludeFilter:         make(map[string]filter.Filter),
 	}
 	if mbc.ResourceAttributes.AmbientweatherStationMac.MetricsInclude != nil {
 		mb.resourceAttributeIncludeFilter["ambientweather.station.mac"] = filter.CreateFilter(mbc.ResourceAttributes.AmbientweatherStationMac.MetricsInclude)
@@ -1340,7 +1658,10 @@ func (mb *MetricsBuilder) EmitForResource(options ...ResourceMetricsOption) {
 	mb.metricAmbientweatherPressureRelative.emit(ils.Metrics())
 	mb.metricAmbientweatherRainRate.emit(ils.Metrics())
 	mb.metricAmbientweatherRainfall.emit(ils.Metrics())
+	mb.metricAmbientweatherSoilBatteryVoltage.emit(ils.Metrics())
+	mb.metricAmbientweatherSoilConductivity.emit(ils.Metrics())
 	mb.metricAmbientweatherSoilMoisture.emit(ils.Metrics())
+	mb.metricAmbientweatherSoilTemperature.emit(ils.Metrics())
 	mb.metricAmbientweatherSolarRadiation.emit(ils.Metrics())
 	mb.metricAmbientweatherTemperature.emit(ils.Metrics())
 	mb.metricAmbientweatherUvIndex.emit(ils.Metrics())
@@ -1423,9 +1744,24 @@ func (mb *MetricsBuilder) RecordAmbientweatherRainfallDataPoint(ts pcommon.Times
 	mb.metricAmbientweatherRainfall.recordDataPoint(mb.startTime, ts, val, rainfallPeriodAttributeValue)
 }
 
+// RecordAmbientweatherSoilBatteryVoltageDataPoint adds a data point to ambientweather.soil.battery.voltage metric.
+func (mb *MetricsBuilder) RecordAmbientweatherSoilBatteryVoltageDataPoint(ts pcommon.Timestamp, val float64, sensorAttributeValue string) {
+	mb.metricAmbientweatherSoilBatteryVoltage.recordDataPoint(mb.startTime, ts, val, sensorAttributeValue)
+}
+
+// RecordAmbientweatherSoilConductivityDataPoint adds a data point to ambientweather.soil.conductivity metric.
+func (mb *MetricsBuilder) RecordAmbientweatherSoilConductivityDataPoint(ts pcommon.Timestamp, val float64, sensorAttributeValue string) {
+	mb.metricAmbientweatherSoilConductivity.recordDataPoint(mb.startTime, ts, val, sensorAttributeValue)
+}
+
 // RecordAmbientweatherSoilMoistureDataPoint adds a data point to ambientweather.soil.moisture metric.
 func (mb *MetricsBuilder) RecordAmbientweatherSoilMoistureDataPoint(ts pcommon.Timestamp, val float64, sensorAttributeValue string) {
 	mb.metricAmbientweatherSoilMoisture.recordDataPoint(mb.startTime, ts, val, sensorAttributeValue)
+}
+
+// RecordAmbientweatherSoilTemperatureDataPoint adds a data point to ambientweather.soil.temperature metric.
+func (mb *MetricsBuilder) RecordAmbientweatherSoilTemperatureDataPoint(ts pcommon.Timestamp, val float64, sensorAttributeValue string) {
+	mb.metricAmbientweatherSoilTemperature.recordDataPoint(mb.startTime, ts, val, sensorAttributeValue)
 }
 
 // RecordAmbientweatherSolarRadiationDataPoint adds a data point to ambientweather.solar.radiation metric.

@@ -183,6 +183,47 @@ func TestBuildMetricsChannelsAndOptional(t *testing.T) {
 	assert.Equal(t, int64(5), intGauge(t, byName["ambientweather.uv.index"]))
 }
 
+func TestBuildMetricsSoilSensors(t *testing.T) {
+	r := newMappingReceiver(t, nil)
+
+	fields := url.Values{}
+	fields.Set("PASSKEY", "ABC123")
+	fields.Set("soilhum1", "30")
+	fields.Set("soiltemp1f", "50")
+	fields.Set("soilmoisture3", "42")
+	fields.Set("soilad3", "300")
+	fields.Set("soilbatt3", "1.5")
+	fields.Set("soil_ec_hum16", "25")
+	fields.Set("soil_ec_hum_ad16", "744")
+	fields.Set("soil_ec_temp16", "66.02")
+	fields.Set("soil_ec16", "170")
+	fields.Set("soil_ec_ad16", "441")
+	fields.Set("soil_ec_batt16", "1.36")
+	fields.Set("soil_ec_hum17", "99")
+
+	byName := metricsByName(r.buildMetrics(fields))
+
+	moisture := byName["ambientweather.soil.moisture"]
+	require.Equal(t, 3, moisture.Gauge().DataPoints().Len())
+	assert.InDelta(t, 30.0, dataPointByAttr(t, moisture, "sensor", "1").DoubleValue(), 1e-6)
+	assert.InDelta(t, 42.0, dataPointByAttr(t, moisture, "sensor", "3").DoubleValue(), 1e-6)
+	assert.InDelta(t, 25.0, dataPointByAttr(t, moisture, "sensor", "16").DoubleValue(), 1e-6)
+
+	temperature := byName["ambientweather.soil.temperature"]
+	require.Equal(t, 2, temperature.Gauge().DataPoints().Len())
+	assert.InDelta(t, 10.0, dataPointByAttr(t, temperature, "sensor", "1").DoubleValue(), 1e-6)
+	assert.InDelta(t, 18.9, dataPointByAttr(t, temperature, "sensor", "16").DoubleValue(), 1e-6)
+
+	conductivity := byName["ambientweather.soil.conductivity"]
+	require.Equal(t, 1, conductivity.Gauge().DataPoints().Len())
+	assert.InDelta(t, 170.0, dataPointByAttr(t, conductivity, "sensor", "16").DoubleValue(), 1e-6)
+
+	battery := byName["ambientweather.soil.battery.voltage"]
+	require.Equal(t, 2, battery.Gauge().DataPoints().Len())
+	assert.InDelta(t, 1.5, dataPointByAttr(t, battery, "sensor", "3").DoubleValue(), 1e-6)
+	assert.InDelta(t, 1.36, dataPointByAttr(t, battery, "sensor", "16").DoubleValue(), 1e-6)
+}
+
 func TestBuildMetricsLightning(t *testing.T) {
 	r := newMappingReceiver(t, nil)
 

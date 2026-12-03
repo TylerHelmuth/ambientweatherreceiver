@@ -63,10 +63,25 @@ func TestMetricsBuilderConfig(t *testing.T) {
 						AggregationStrategy: AggregationStrategyAvg,
 						EnabledAttributes:   []AmbientweatherRainfallMetricAttributeKey{AmbientweatherRainfallMetricAttributeKeyRainfallPeriod},
 					},
+					AmbientweatherSoilBatteryVoltage: AmbientweatherSoilBatteryVoltageMetricConfig{
+						Enabled:             true,
+						AggregationStrategy: AggregationStrategyAvg,
+						EnabledAttributes:   []AmbientweatherSoilBatteryVoltageMetricAttributeKey{AmbientweatherSoilBatteryVoltageMetricAttributeKeySensor},
+					},
+					AmbientweatherSoilConductivity: AmbientweatherSoilConductivityMetricConfig{
+						Enabled:             true,
+						AggregationStrategy: AggregationStrategyAvg,
+						EnabledAttributes:   []AmbientweatherSoilConductivityMetricAttributeKey{AmbientweatherSoilConductivityMetricAttributeKeySensor},
+					},
 					AmbientweatherSoilMoisture: AmbientweatherSoilMoistureMetricConfig{
 						Enabled:             true,
 						AggregationStrategy: AggregationStrategyAvg,
 						EnabledAttributes:   []AmbientweatherSoilMoistureMetricAttributeKey{AmbientweatherSoilMoistureMetricAttributeKeySensor},
+					},
+					AmbientweatherSoilTemperature: AmbientweatherSoilTemperatureMetricConfig{
+						Enabled:             true,
+						AggregationStrategy: AggregationStrategyAvg,
+						EnabledAttributes:   []AmbientweatherSoilTemperatureMetricAttributeKey{AmbientweatherSoilTemperatureMetricAttributeKeySensor},
 					},
 					AmbientweatherSolarRadiation: AmbientweatherSolarRadiationMetricConfig{
 						Enabled: true,
@@ -137,10 +152,25 @@ func TestMetricsBuilderConfig(t *testing.T) {
 						AggregationStrategy: AggregationStrategyAvg,
 						EnabledAttributes:   []AmbientweatherRainfallMetricAttributeKey{AmbientweatherRainfallMetricAttributeKeyRainfallPeriod},
 					},
+					AmbientweatherSoilBatteryVoltage: AmbientweatherSoilBatteryVoltageMetricConfig{
+						Enabled:             false,
+						AggregationStrategy: AggregationStrategyAvg,
+						EnabledAttributes:   []AmbientweatherSoilBatteryVoltageMetricAttributeKey{AmbientweatherSoilBatteryVoltageMetricAttributeKeySensor},
+					},
+					AmbientweatherSoilConductivity: AmbientweatherSoilConductivityMetricConfig{
+						Enabled:             false,
+						AggregationStrategy: AggregationStrategyAvg,
+						EnabledAttributes:   []AmbientweatherSoilConductivityMetricAttributeKey{AmbientweatherSoilConductivityMetricAttributeKeySensor},
+					},
 					AmbientweatherSoilMoisture: AmbientweatherSoilMoistureMetricConfig{
 						Enabled:             false,
 						AggregationStrategy: AggregationStrategyAvg,
 						EnabledAttributes:   []AmbientweatherSoilMoistureMetricAttributeKey{AmbientweatherSoilMoistureMetricAttributeKeySensor},
+					},
+					AmbientweatherSoilTemperature: AmbientweatherSoilTemperatureMetricConfig{
+						Enabled:             false,
+						AggregationStrategy: AggregationStrategyAvg,
+						EnabledAttributes:   []AmbientweatherSoilTemperatureMetricAttributeKey{AmbientweatherSoilTemperatureMetricAttributeKeySensor},
 					},
 					AmbientweatherSolarRadiation: AmbientweatherSolarRadiationMetricConfig{
 						Enabled: false,
@@ -174,7 +204,7 @@ func TestMetricsBuilderConfig(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := loadMetricsBuilderConfig(t, tt.name)
-			diff := cmp.Diff(tt.want, cfg, cmpopts.IgnoreUnexported(AmbientweatherBatteryStatusMetricConfig{}, AmbientweatherHumidityMetricConfig{}, AmbientweatherLightningDistanceMetricConfig{}, AmbientweatherLightningStrikesMetricConfig{}, AmbientweatherPm25MetricConfig{}, AmbientweatherPressureAbsoluteMetricConfig{}, AmbientweatherPressureRelativeMetricConfig{}, AmbientweatherRainRateMetricConfig{}, AmbientweatherRainfallMetricConfig{}, AmbientweatherSoilMoistureMetricConfig{}, AmbientweatherSolarRadiationMetricConfig{}, AmbientweatherTemperatureMetricConfig{}, AmbientweatherUvIndexMetricConfig{}, AmbientweatherWindDirectionMetricConfig{}, AmbientweatherWindGustMetricConfig{}, AmbientweatherWindSpeedMetricConfig{}, ResourceAttributeConfig{}))
+			diff := cmp.Diff(tt.want, cfg, cmpopts.IgnoreUnexported(AmbientweatherBatteryStatusMetricConfig{}, AmbientweatherHumidityMetricConfig{}, AmbientweatherLightningDistanceMetricConfig{}, AmbientweatherLightningStrikesMetricConfig{}, AmbientweatherPm25MetricConfig{}, AmbientweatherPressureAbsoluteMetricConfig{}, AmbientweatherPressureRelativeMetricConfig{}, AmbientweatherRainRateMetricConfig{}, AmbientweatherRainfallMetricConfig{}, AmbientweatherSoilBatteryVoltageMetricConfig{}, AmbientweatherSoilConductivityMetricConfig{}, AmbientweatherSoilMoistureMetricConfig{}, AmbientweatherSoilTemperatureMetricConfig{}, AmbientweatherSolarRadiationMetricConfig{}, AmbientweatherTemperatureMetricConfig{}, AmbientweatherUvIndexMetricConfig{}, AmbientweatherWindDirectionMetricConfig{}, AmbientweatherWindGustMetricConfig{}, AmbientweatherWindSpeedMetricConfig{}, ResourceAttributeConfig{}))
 			require.Emptyf(t, diff, "Config mismatch (-expected +actual):\n%s", diff)
 		})
 	}
@@ -239,6 +269,30 @@ func TestAmbientweatherRainfallMetricsConfig_Validate(t *testing.T) {
 	require.ErrorContains(t, cfg.Validate(), "invalid aggregation strategy")
 }
 
+func TestAmbientweatherSoilBatteryVoltageMetricsConfig_Validate(t *testing.T) {
+	cfg := DefaultMetricsConfig().AmbientweatherSoilBatteryVoltage
+	require.NoError(t, cfg.Validate())
+
+	cfg.EnabledAttributes = []AmbientweatherSoilBatteryVoltageMetricAttributeKey{"invalid"}
+	require.ErrorContains(t, cfg.Validate(), "metric ambientweather.soil.battery.voltage doesn't have an attribute invalid, valid attributes: [sensor]")
+
+	cfg = DefaultMetricsConfig().AmbientweatherSoilBatteryVoltage
+	cfg.AggregationStrategy = "invalid"
+	require.ErrorContains(t, cfg.Validate(), "invalid aggregation strategy")
+}
+
+func TestAmbientweatherSoilConductivityMetricsConfig_Validate(t *testing.T) {
+	cfg := DefaultMetricsConfig().AmbientweatherSoilConductivity
+	require.NoError(t, cfg.Validate())
+
+	cfg.EnabledAttributes = []AmbientweatherSoilConductivityMetricAttributeKey{"invalid"}
+	require.ErrorContains(t, cfg.Validate(), "metric ambientweather.soil.conductivity doesn't have an attribute invalid, valid attributes: [sensor]")
+
+	cfg = DefaultMetricsConfig().AmbientweatherSoilConductivity
+	cfg.AggregationStrategy = "invalid"
+	require.ErrorContains(t, cfg.Validate(), "invalid aggregation strategy")
+}
+
 func TestAmbientweatherSoilMoistureMetricsConfig_Validate(t *testing.T) {
 	cfg := DefaultMetricsConfig().AmbientweatherSoilMoisture
 	require.NoError(t, cfg.Validate())
@@ -247,6 +301,18 @@ func TestAmbientweatherSoilMoistureMetricsConfig_Validate(t *testing.T) {
 	require.ErrorContains(t, cfg.Validate(), "metric ambientweather.soil.moisture doesn't have an attribute invalid, valid attributes: [sensor]")
 
 	cfg = DefaultMetricsConfig().AmbientweatherSoilMoisture
+	cfg.AggregationStrategy = "invalid"
+	require.ErrorContains(t, cfg.Validate(), "invalid aggregation strategy")
+}
+
+func TestAmbientweatherSoilTemperatureMetricsConfig_Validate(t *testing.T) {
+	cfg := DefaultMetricsConfig().AmbientweatherSoilTemperature
+	require.NoError(t, cfg.Validate())
+
+	cfg.EnabledAttributes = []AmbientweatherSoilTemperatureMetricAttributeKey{"invalid"}
+	require.ErrorContains(t, cfg.Validate(), "metric ambientweather.soil.temperature doesn't have an attribute invalid, valid attributes: [sensor]")
+
+	cfg = DefaultMetricsConfig().AmbientweatherSoilTemperature
 	cfg.AggregationStrategy = "invalid"
 	require.ErrorContains(t, cfg.Validate(), "invalid aggregation strategy")
 }
